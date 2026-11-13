@@ -1,1 +1,126 @@
-# Ejercicios
+# Detección de ejercicios correctos e incorrectos
+
+Proyecto de Machine Learning que analiza un video (o la webcam) y dice si una
+**lagartija**, **sentadilla** o **plancha** se está haciendo con buena forma.
+
+**Cómo funciona**
+
+1. **MediaPipe Pose** detecta 33 puntos del cuerpo en cada cuadro.
+2. Con esos puntos se calculan ángulos (codo, rodilla, cadera, alineación del cuerpo).
+3. Se agrupan en ventanas de 2 s y se resumen (mín, máx, media, desv. est., rango).
+4. Un clasificador decide **correcta / incorrecta**.
+5. Además hay reglas geométricas simples que dicen *qué* está mal (cadera caída, torso inclinado…).
+
+```
+Video → MediaPipe → ángulos por cuadro → ventanas de 2 s → clasificador → correcta / incorrecta
+```
+
+## Estructura
+
+```
+├── src/
+│   ├── config.py            # parámetros (fps, tamaño de ventana)
+│   ├── pose_utils.py        # MediaPipe Pose
+│   ├── features.py          # ángulos y features por ejercicio
+│   ├── exercises.py         # reglas geométricas (umbrales ajustables)
+│   ├── extract_features.py  # videos → data/processed/features.csv
+│   ├── train.py             # entrena y evalúa (RandomForest o red neuronal MLP)
+│   └── predict_realtime.py  # demo con webcam o video
+├── tests/test_features.py
+├── data/                    # ver data/README.md para la estructura de videos
+└── models/                  # modelos entrenados (.joblib)
+```
+
+## Instalación
+
+```bash
+git clone <URL-de-tu-repo>
+cd deteccion-ejercicios
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+> MediaPipe funciona mejor con Python 3.9–3.12.
+
+## Uso
+
+**1. Graba y organiza tus videos** (ver [`data/README.md`](data/README.md)):
+
+```
+data/raw/lagartija/correcta/ana_001.mp4
+data/raw/lagartija/incorrecta_cadera_caida/ana_002.mp4
+```
+
+**2. Extrae features:**
+
+```bash
+python src/extract_features.py
+```
+
+**3. Entrena (uno por ejercicio):**
+
+```bash
+python src/train.py --exercise lagartija --model rf
+python src/train.py --exercise sentadilla --model mlp
+python src/train.py --exercise plancha
+```
+
+**4. Prueba en vivo:**
+
+```bash
+python src/predict_realtime.py --exercise lagartija --source 0 --model models/lagartija_rf.joblib
+python src/predict_realtime.py --exercise plancha --source video.mp4
+```
+
+Sin `--model` solo muestra las reglas geométricas.
+
+**5. Tests:** `pytest`
+
+## Qué detecta
+
+| Ejercicio | Features principales | Errores típicos |
+|---|---|---|
+| Lagartija | ángulo de codo, alineación hombro-cadera-tobillo, desviación de cadera | cadera caída, cadera alta, no bajar lo suficiente |
+| Sentadilla | ángulo de rodilla y cadera, inclinación del torso, rodilla adelantada | poca profundidad, torso muy inclinado |
+| Plancha | alineación del cuerpo, desviación de cadera, ángulo de codo | cadera caída, cadera alta |
+
+Los umbrales de `src/exercises.py` son valores iniciales de referencia: **ajústalos con tus propios videos**.
+
+## Dataset
+
+No encontré un dataset público con lagartijas, sentadillas y plancha etiquetadas como correctas/incorrectas, así que el enfoque es **grabar el propio** (práctica común, p. ej. Pose Trainer de Stanford). Recomendación basada en la guía de Science Buddies:
+
+- Al menos ~100 videos cortos con buena forma y ~50 por cada tipo de error.
+- Variar ángulo de cámara, zoom y ropa; grabar a varias personas.
+- Empezar con dos clases (correcta / incorrecta) y luego separar por tipo de error.
+
+Datasets públicos de apoyo: QEVD-FIT-300K (Qualcomm, acuerdo de investigación), Fitness-AQA, FLEX, Kaggle Workout/Exercises Video Dataset (este último solo clasifica *qué* ejercicio es, no la calidad).
+
+## Decisiones de diseño
+
+- **Validación por persona.** `train.py` separa por persona (prefijo del nombre del archivo). Si un mismo sujeto cae en train y test, la precisión sale inflada.
+- **Baseline antes que Transformer.** Con pocos videos, RandomForest/MLP sobre ángulos suele rendir igual o mejor que una red secuencial. Si el profesor pide redes profundas, el siguiente paso natural es una **LSTM/GRU o Transformer sobre la secuencia de ángulos** (misma extracción, otra cabeza), y compararla contra este baseline en el reporte.
+- **Vista lateral.** Los ángulos se calculan en 2D, por eso la cámara debe estar de perfil.
+
+## Limitaciones y trabajo futuro
+
+- Solo una persona en cuadro y cuerpo completo visible.
+- Sin conteo de repeticiones ni segmentación por repetición (se usan ventanas fijas).
+- Modelo secuencial (LSTM / Transformer) sobre los ángulos por cuadro.
+- Clasificación multiclase del tipo de error (`tipo_error` ya queda en el CSV).
+
+## Subir a GitHub
+
+```bash
+git init
+git add .
+git commit -m "Proyecto inicial: detección de forma en ejercicios"
+git branch -M main
+git remote add origin https://github.com/<tu-usuario>/deteccion-ejercicios.git
+git push -u origin main
+```
+
+## Licencia
+
+MIT. Los datasets de terceros tienen sus propias licencias (varios son solo investigación / no comercial).
