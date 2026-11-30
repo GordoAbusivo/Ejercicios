@@ -96,13 +96,17 @@ Los umbrales de `src/exercises.py` son valores iniciales de referencia: **ajúst
 
 ## Dataset
 
-No encontré un dataset público con lagartijas, sentadillas y plancha etiquetadas como correctas/incorrectas, así que el enfoque es **grabar el propio** (práctica común, p. ej. Pose Trainer de Stanford). Recomendación basada en la guía de Science Buddies:
+Ningún dataset público trae los tres ejercicios con nuestras etiquetas, así que se combinan:
 
-- Al menos ~100 videos cortos con buena forma y ~50 por cada tipo de error.
-- Variar ángulo de cámara, zoom y ropa; grabar a varias personas.
-- Empezar con dos clases (correcta / incorrecta) y luego separar por tipo de error.
+- **Lagartija y sentadilla:** dataset de Mendeley (26 personas, buena/mala forma, solo la vista **lateral**).
+- **Plancha:** **grabación propia**, porque no hay un dataset público descargable con plancha mal hecha.
+  Cada integrante graba ~5 correctas, ~3 con cadera caída y ~3 con cadera alta.
+- Opcional: algunos videos propios de lagartija y sentadilla para probar el modelo con gente que no vio al entrenar.
 
-Datasets públicos de apoyo (lista completa, links y cómo pedir acceso en [`docs/DATASETS.md`](docs/DATASETS.md)):
+**Todo se graba desde un solo ángulo, de perfil** (no 360°): los ángulos se calculan en 2D y solo son correctos con la cámara de lado.
+Se puede variar lado izquierdo/derecho, altura de la cámara, fondo y ropa, pero no grabar de frente.
+
+Lista completa de datasets, links y cómo pedir acceso en [`docs/DATASETS.md`](docs/DATASETS.md):
 Mendeley Seven Fitness Exercises (push-up y squat con buena/mala forma, CC BY 4.0), EC3D (sentadilla y plancha con errores),
 QEVD-FIT-300K (Qualcomm), Fitness-AQA, IMCD (plancha con cadera alta/baja), FLEX, EJUST-SQUAT-21.
 

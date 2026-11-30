@@ -31,13 +31,37 @@ Revisado: 30 nov 2026.
 - **Non-standard Squat Posture (Zenodo 2026)**: https://zenodo.org/records/18859797. Solo esqueletos, sin video.
 - **Yoga Poses Dataset (Kaggle)**: tiene imágenes de plancha **correcta**.
 
-## Datos propios (obligatorio)
+## Plan de datos por ejercicio
 
-Aunque consigamos los públicos, **cada integrante se graba** (somos 5 = 5 sujetos). `train.py` necesita
-al menos 3 personas distintas para validar separando por persona; con menos, la precisión sale inflada.
+| Ejercicio | De dónde salen los datos |
+|---|---|
+| Lagartija | Mendeley (vista lateral). Opcional: videos propios como prueba con gente nueva. |
+| Sentadilla | Mendeley (vista lateral). Opcional: videos propios como prueba; Fitness-AQA si llega el acceso. |
+| Plancha | **Grabación propia** (obligatoria). Se reemplaza o complementa con IMCD / QEVD si llegan a tiempo. |
 
-Mínimo por persona y por ejercicio: ~5 videos correctos + ~3 por cada tipo de error, de perfil y con el cuerpo completo.
-Ver `data/README.md` para la estructura de carpetas y los nombres.
+Mendeley solo etiqueta buena/mala forma, así que lagartija y sentadilla quedan como `incorrecta/` sin tipo de error.
+
+## Datos propios: solo plancha
+
+No hay un dataset público descargable con plancha mal hecha, así que **cada integrante se graba** (5 personas = 5 sujetos;
+`train.py` necesita al menos 3 personas distintas para validar separando por persona).
+
+Por persona:
+- ~5 planchas correctas → `data/raw/plancha/correcta/`
+- ~3 con cadera caída → `data/raw/plancha/incorrecta_cadera_caida/`
+- ~3 con cadera alta → `data/raw/plancha/incorrecta_cadera_alta/`
+
+De 10-20 s cada una (unos 10 minutos por persona). Nombre: `<persona>_<n>.mp4`, p. ej. `ana_001.mp4`.
+
+### Cómo grabar: un solo ángulo, de perfil
+
+- **Cámara de lado (perfil), no 360° ni varias vistas.** `features.py` calcula los ángulos en 2D; de frente o
+  en diagonal la perspectiva los deforma y el modelo se confunde.
+- Cámara a la altura de la cadera, a ~2-3 m, lo más perpendicular posible al cuerpo.
+- Cuerpo completo visible (cabeza a tobillos), buena luz, una sola persona en cuadro.
+- Lado izquierdo o derecho da igual (`pick_side` elige el más visible). Variar lado, altura de cámara, fondo y
+  ropa ayuda; grabar de frente no.
+- Del dataset de Mendeley usar **solo la vista lateral** y descartar la frontal y la diagonal.
 
 ## Ojo con las licencias
 

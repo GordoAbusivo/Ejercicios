@@ -23,5 +23,8 @@ data/raw/
   modelo se evalúe con gente que no vio al entrenar.
 - Cualquier carpeta que NO se llame `correcta` cuenta como clase incorrecta; lo que va
   después de `incorrecta_` queda como `tipo_error` en el CSV.
-- Graba de **perfil** (cámara lateral, cuerpo completo visible), con buena luz.
+- Graba desde **un solo ángulo, de perfil** (cámara lateral, no 360°), a la altura de la cadera, a ~2-3 m,
+  con el cuerpo completo visible y buena luz. Lado izquierdo o derecho da igual.
+- Lagartija y sentadilla vienen del dataset de Mendeley (solo vista lateral; quedan en `correcta/` e `incorrecta/`).
+  La plancha se graba nosotros: ver `docs/DATASETS.md`.
 - Pide permiso a quienes graben y no subas sus videos a un repo público.
