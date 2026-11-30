@@ -22,6 +22,7 @@ VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv"}
 
 
 def video_sequence(path, extractor, exercise):
+    extractor.new_video()  # reinicia el seguimiento: cada video empieza desde cero
     cap = cv2.VideoCapture(str(path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     step = max(1, round(fps / TARGET_FPS))

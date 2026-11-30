@@ -20,7 +20,7 @@ Video → MediaPipe → ángulos por cuadro → ventanas de 2 s → clasificador
 ```
 ├── src/
 │   ├── config.py            # parámetros (fps, tamaño de ventana)
-│   ├── pose_utils.py        # MediaPipe Pose
+│   ├── pose_utils.py        # MediaPipe Pose (API nueva PoseLandmarker)
 │   ├── features.py          # ángulos y features por ejercicio
 │   ├── exercises.py         # reglas geométricas (umbrales ajustables)
 │   ├── extract_features.py  # videos → data/processed/features.csv
@@ -42,6 +42,13 @@ pip install -r requirements.txt
 ```
 
 > MediaPipe funciona mejor con Python 3.9–3.12.
+
+> **Modelo de pose.** La primera vez que corras `extract_features.py` o `predict_realtime.py` se descarga
+> solo el modelo de MediaPipe a `models/` (necesita internet). Si falla, el mensaje de error trae el link
+> para bajarlo a mano y dejarlo en `models/`. Ese archivo (`*.task`) no se sube a GitHub.
+>
+> El proyecto usa la API nueva de MediaPipe (`PoseLandmarker`). La vieja (`mp.solutions`) ya no existe
+> en versiones recientes.
 
 ## Uso
 
@@ -95,7 +102,11 @@ No encontré un dataset público con lagartijas, sentadillas y plancha etiquetad
 - Variar ángulo de cámara, zoom y ropa; grabar a varias personas.
 - Empezar con dos clases (correcta / incorrecta) y luego separar por tipo de error.
 
-Datasets públicos de apoyo: QEVD-FIT-300K (Qualcomm, acuerdo de investigación), Fitness-AQA, FLEX, Kaggle Workout/Exercises Video Dataset (este último solo clasifica *qué* ejercicio es, no la calidad).
+Datasets públicos de apoyo (lista completa, links y cómo pedir acceso en [`docs/DATASETS.md`](docs/DATASETS.md)):
+Mendeley Seven Fitness Exercises (push-up y squat con buena/mala forma, CC BY 4.0), EC3D (sentadilla y plancha con errores),
+QEVD-FIT-300K (Qualcomm), Fitness-AQA, IMCD (plancha con cadera alta/baja), FLEX, EJUST-SQUAT-21.
+
+Reparto de trabajo del equipo: [`docs/TAREAS.md`](docs/TAREAS.md).
 
 ## Decisiones de diseño
 
