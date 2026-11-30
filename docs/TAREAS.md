@@ -7,7 +7,7 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
 
 | # | Rol | Responsable | Entregables |
 |---|---|---|---|
-| 1 | **Integración y demo** | Mike | Repo funcionando, revisar PRs, `predict_realtime.py` con webcam, ajuste de reglas en `exercises.py` |
+| 1 | **Integración y demo** | QUECHO | Repo funcionando, revisar PRs, `predict_realtime.py` con webcam, ajuste de reglas en `exercises.py` |
 | 2 | **Datos públicos** | _por asignar_ | Descargar datasets, script de conversión a `data/raw/`, pedir accesos |
 | 3 | **Datos propios** | _por asignar_ | Protocolo de grabación, coordinar que los 5 graben, revisar y etiquetar |
 | 4 | **Entrenamiento** | _por asignar_ | Correr `extract_features.py` + `train.py`, comparar modelos, tablas y gráficas |
