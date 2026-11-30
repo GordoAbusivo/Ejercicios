@@ -70,5 +70,5 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
 
 1. **Días 1-2:** todos instalan y corren `pytest`; rol 2 pide accesos y baja Mendeley; rol 3 manda instrucciones.
 2. **Días 3-5:** todos graban plancha; rol 2 convierte Mendeley; rol 5 escribe intro, estado del arte y metodología.
-3. **Semana 2:** rol 4 entrena y compara; Mike ajusta reglas y la demo; rol 5 mete resultados.
+3. **Semana 2:** rol 4 entrena y compara; QUECHO ajusta reglas y la demo; rol 5 mete resultados.
 4. **Cierre:** demo en vivo + reporte + presentación.
