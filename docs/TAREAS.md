@@ -15,7 +15,7 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
 
 ---
 
-## 1. Integración y demo (Mike)
+## 1. Integración y demo (QUECHO)
 - [ ] Subir los arreglos de MediaPipe al repo (rama `fix/mediapipe-tasks`) y avisar que hagan `git pull`.
 - [ ] Verificar en su compu que `pytest` pase y que la demo corra con webcam (`--source 0`).
 - [ ] Cuando haya `features.csv`, ajustar los umbrales de `src/exercises.py` viendo las distribuciones.
