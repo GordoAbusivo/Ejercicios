@@ -15,6 +15,10 @@ separar personas entre entrenamiento y prueba (evita que el modelo memorice a al
   python src/extract_features.py                         # todo
   python src/extract_features.py --exercise plancha      # solo un ejercicio
   python src/extract_features.py --workers 4             # 4 procesos en paralelo
+
+Además del CSV (resumen por ventana, para los modelos clásicos) guarda
+data/processed/secuencias.npz con las ventanas cuadro por cuadro, que es la entrada de la CNN
+(ver train_cnn.py).
 """
 import argparse
 from multiprocessing import Pool
@@ -25,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from config import MIN_FRAMES, MIN_VISIBILITY, STRIDE_FRAMES, TARGET_FPS, WINDOW_FRAMES
-from features import EXERCISES, aggregate, frame_features
+from features import EXERCISES, aggregate, frame_features, frame_vector, pad_window
 import pose_utils
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv"}
@@ -80,7 +84,7 @@ def video_sequence(path, extractor, exercise):
     cap = cv2.VideoCapture(str(path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     step = max(1, round(fps / TARGET_FPS))
-    seq, i = [], 0
+    seq, vec, i = [], [], 0
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -91,9 +95,10 @@ def video_sequence(path, extractor, exercise):
                 f, vis = frame_features(lm, exercise)
                 if vis >= MIN_VISIBILITY:
                     seq.append(list(f.values()))
+                    vec.append(frame_vector(lm, f, exercise))
         i += 1
     cap.release()
-    return np.array(seq)
+    return np.array(seq), np.array(vec)
 
 
 def windows(seq):
@@ -104,17 +109,30 @@ def windows(seq):
     return [seq[s:s + WINDOW_FRAMES] for s in range(0, len(seq) - WINDOW_FRAMES + 1, STRIDE_FRAMES)]
 
 
+def save_sequences(path, seqs):
+    """seqs: lista de (fila_del_csv, ventana (T, D)) → npz agrupado por ejercicio."""
+    data = {}
+    for ex in sorted({r["ejercicio"] for r, _ in seqs}):
+        sel = [(r, w) for r, w in seqs if r["ejercicio"] == ex]
+        data[f"{ex}_X"] = np.stack([pad_window(w, WINDOW_FRAMES) for _, w in sel])
+        for k in ("label", "tipo_error", "sujeto", "video"):
+            data[f"{ex}_{k}"] = np.array([r[k] for r, _ in sel])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, **data)
+
+
 def rows_for_video(job, extractor):
     ex, label, error, vid = job
-    seq = video_sequence(vid, extractor, ex)
-    wins = windows(seq)
-    rows = []
-    for k, w in enumerate(wins):
+    seq, vec = video_sequence(vid, extractor, ex)
+    wins, vwins = windows(seq), windows(vec)
+    rows, seqs = [], []
+    for k, (w, v) in enumerate(zip(wins, vwins)):
         row = dict(ejercicio=ex, label=label, tipo_error=error,
                    sujeto=vid.stem.split("_")[0], video=vid.name, ventana=k)
         row.update(aggregate(w, ex))
         rows.append(row)
-    return f"{ex}/{vid.parent.name}/{vid.name}: {len(seq)} cuadros → {len(wins)} ventanas", rows
+        seqs.append((row, v))
+    return f"{ex}/{vid.parent.name}/{vid.name}: {len(seq)} cuadros → {len(wins)} ventanas", rows, seqs
 
 
 # --- procesamiento en paralelo: cada proceso tiene su propio detector de MediaPipe ---
@@ -134,6 +152,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default="data/raw")
     ap.add_argument("--out", default="data/processed/features.csv")
+    ap.add_argument("--sequences", default=None,
+                    help="npz de secuencias para la CNN (por defecto: secuencias.npz junto al CSV)")
     ap.add_argument("--exercise", choices=EXERCISES, default=None, help="procesar solo este ejercicio")
     ap.add_argument("--workers", type=int, default=1, help="procesos en paralelo (≈ núcleos del CPU)")
     args = ap.parse_args()
@@ -146,19 +166,21 @@ def main():
         return
     print(f"{len(jobs)} videos por procesar con {args.workers} proceso(s)\n")
 
-    rows, total = [], len(jobs)
+    rows, seqs, total = [], [], len(jobs)
     if args.workers > 1:
         pose_utils.ensure_model()  # descargar una sola vez antes de lanzar los procesos
         with Pool(args.workers, initializer=_init_worker) as pool:
-            for n, (msg, r) in enumerate(pool.imap(_work, jobs, chunksize=4), 1):
+            for n, (msg, r, sq) in enumerate(pool.imap(_work, jobs, chunksize=4), 1):
                 print(f"[{n}/{total}] {msg}")
                 rows += r
+                seqs += sq
     else:
         extractor = pose_utils.PoseExtractor()
         for n, job in enumerate(jobs, 1):
-            msg, r = rows_for_video(job, extractor)
+            msg, r, sq = rows_for_video(job, extractor)
             print(f"[{n}/{total}] {msg}")
             rows += r
+            seqs += sq
         extractor.close()
 
     if not rows:
@@ -167,6 +189,10 @@ def main():
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(out, index=False)
+    seq_path = Path(args.sequences) if args.sequences else out.with_name(
+        "secuencias.npz" if out.name == "features.csv" else out.stem + "_secuencias.npz")
+    save_sequences(seq_path, seqs)
+    print(f"Secuencias para la CNN: {seq_path}")
     sin = total - len({(r["ejercicio"], r["video"]) for r in rows})
     print(f"\nGuardado: {out} ({len(rows)} ventanas de {total - sin} videos; {sin} videos sin ventanas)")
 

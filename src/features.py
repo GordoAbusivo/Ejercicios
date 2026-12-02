@@ -135,3 +135,31 @@ def aggregate(seq, exercise):
         out[f"{n}_std"] = float(c.std())
         out[f"{n}_range"] = float(c.max() - c.min())
     return out
+
+
+# --- Entrada para la CNN 1D: secuencia de vectores por cuadro ----------------------------
+# Cada cuadro = los features del ejercicio + coordenadas 3D (x, y, z) de 12 articulaciones.
+# Las coordenadas dejan que la CNN aprenda patrones que los ángulos a mano no capturan.
+CNN_JOINTS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]   # hombros, codos, muñecas, caderas, rodillas, tobillos
+_JOINT_NAMES = {11: "hombro_izq", 12: "hombro_der", 13: "codo_izq", 14: "codo_der", 15: "muneca_izq",
+                16: "muneca_der", 23: "cadera_izq", 24: "cadera_der", 25: "rodilla_izq", 26: "rodilla_der",
+                27: "tobillo_izq", 28: "tobillo_der"}
+
+
+def sequence_names(exercise):
+    """Nombre de cada columna del vector por cuadro (en el orden de frame_vector)."""
+    return FEATURES[exercise] + [f"{_JOINT_NAMES[j]}_{c}" for j in CNN_JOINTS for c in "xyz"]
+
+
+def frame_vector(lm, feats, exercise):
+    """Vector por cuadro para la CNN: features (dict de frame_features) + coordenadas 3D."""
+    lm = np.asarray(lm, dtype=float)
+    return np.concatenate([[feats[k] for k in FEATURES[exercise]], lm[CNN_JOINTS, :3].ravel()])
+
+
+def pad_window(seq, length):
+    """Rellena una ventana corta repitiendo el último cuadro (la CNN necesita largo fijo)."""
+    seq = np.asarray(seq, dtype=np.float32)
+    if len(seq) >= length:
+        return seq[:length]
+    return np.concatenate([seq, np.repeat(seq[-1:], length - len(seq), axis=0)])

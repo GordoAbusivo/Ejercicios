@@ -4,6 +4,7 @@
   python src/predict_realtime.py --exercise sentadilla --source video.mp4
   python src/predict_realtime.py --exercise plancha --errores models/plancha_errores.joblib
   python src/predict_realtime.py --exercise lagartija --save demo.mp4  # graba la demo
+  python src/predict_realtime.py --exercise plancha --model models/plancha_cnn.keras   # la CNN
   python src/predict_realtime.py --exercise plancha --model ninguno     # solo reglas
   python src/predict_realtime.py --exercise plancha --source clip.mp4 --save out.mp4 --no-window  # Colab
 
@@ -11,6 +12,7 @@ Si no se da --model, usa models/<ejercicio>_mejor.joblib (lo crea compare_models
 Con --errores también muestra QUÉ error detecta el modelo. Salir: tecla q.
 """
 import argparse
+import json
 from collections import deque
 from pathlib import Path
 
@@ -21,16 +23,34 @@ import pandas as pd
 
 from config import MIN_VISIBILITY, TARGET_FPS, WINDOW_FRAMES
 from exercises import check_rules
-from features import EXERCISES, aggregate, frame_features
+from features import EXERCISES, aggregate, frame_features, frame_vector
 from pose_utils import PoseExtractor
 
 SUAVIZADO = 5   # promedia las últimas N predicciones para que no parpadee
 
 
 def load_bundle(path):
-    if path and str(path).lower() != "ninguno" and Path(path).exists():
-        return joblib.load(path)
-    return None
+    """Carga un modelo clásico (.joblib) o una CNN (.keras + su .json)."""
+    if not path or str(path).lower() == "ninguno" or not Path(path).exists():
+        return None
+    path = Path(path)
+    if path.suffix == ".keras":
+        import tensorflow as tf
+        meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        return {"kind": "cnn", "model": tf.keras.models.load_model(path), "classes": meta["classes"],
+                "n_inputs": len(meta["inputs"]), "model_name": meta.get("model_name", "CNN")}
+    b = joblib.load(path)
+    b["kind"] = "clasico"
+    return b
+
+
+def predict_proba(bundle, feats, seq):
+    """Probabilidades por clase. feats = resumen de la ventana; seq = ventana cuadro por cuadro."""
+    if bundle["kind"] == "cnn":
+        x = np.asarray(seq, dtype="float32")[None, :, :bundle["n_inputs"]]
+        return bundle["classes"], bundle["model"](x, training=False).numpy()[0]
+    row = pd.DataFrame([feats])[bundle["columns"]]
+    return list(bundle["model"].classes_), bundle["model"].predict_proba(row)[0]
 
 
 def prob_correcta(bundle, row):
@@ -61,7 +81,7 @@ def main():
     step = max(1, round(fps / TARGET_FPS))
     writer = None
     ext = PoseExtractor()
-    buf, i = deque(maxlen=WINDOW_FRAMES), 0
+    buf, vbuf, i = deque(maxlen=WINDOW_FRAMES), deque(maxlen=WINDOW_FRAMES), 0
     probs, err_txt = deque(maxlen=SUAVIZADO), None
 
     while True:
@@ -76,16 +96,18 @@ def main():
                 msgs = check_rules(args.exercise, f)
                 if i % step == 0:
                     buf.append(list(f.values()))
+                    vbuf.append(frame_vector(lm, f, args.exercise))
                     if len(buf) == WINDOW_FRAMES and (bundle or errores):
                         feats = aggregate(buf, args.exercise)
                         if bundle:
-                            probs.append(prob_correcta(bundle, pd.DataFrame([feats])[bundle["columns"]]))
+                            cls, pr = predict_proba(bundle, feats, vbuf)
+                            probs.append(float(pr[cls.index("correcta" if "correcta" in cls else 1)]))
                         if errores:
-                            err_txt = str(errores["model"].predict(
-                                pd.DataFrame([feats])[errores["columns"]])[0])
+                            cls, pr = predict_proba(errores, feats, vbuf)
+                            err_txt = str(cls[int(np.argmax(pr))])
             else:
                 msgs = ["Muestra el cuerpo completo"]
-                buf.clear(); probs.clear(); err_txt = None
+                buf.clear(); vbuf.clear(); probs.clear(); err_txt = None
             ext.draw(frame)
         i += 1
 

@@ -154,6 +154,12 @@ def main():
         raise SystemExit("No hubo nada que comparar (revisa el CSV).")
     tabla = pd.DataFrame(rows)
     out = Path(args.out_results) / f"comparacion_{args.target}.csv"
+    if out.exists():   # conservar las filas de la CNN (train_cnn.py) de corridas anteriores
+        prev = pd.read_csv(out)
+        prev = prev[prev.modelo.astype(str).str.startswith("cnn")]
+        if not prev.empty:
+            tabla = pd.concat([tabla, prev], ignore_index=True)
+            tabla["elegido"] = tabla.groupby("ejercicio").f1_macro.transform("max").eq(tabla.f1_macro)
     tabla.to_csv(out, index=False)
     print(f"\nTabla completa: {out}\n")
     print(tabla.pivot(index="nombre", columns="ejercicio", values="f1_macro").round(3).to_string())

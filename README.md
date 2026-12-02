@@ -9,11 +9,13 @@ Proyecto de Machine Learning que analiza un video (o la webcam) y dice si una
 2. Con esos puntos se calculan ángulos en 3D (codo, rodilla, cadera, alineación del cuerpo). Como son 3D,
    casi no dependen de dónde está la cámara: sirven **de frente** (QEVD, webcam) y de perfil.
 3. Se agrupan en ventanas de 2 s y se resumen (mín, máx, media, desv. est., rango).
-4. Un clasificador decide **correcta / incorrecta**.
+4. Un clasificador decide **correcta / incorrecta**: se comparan 6 modelos clásicos sobre el resumen de la ventana
+   y una **CNN 1D** (Keras) que recorre la secuencia cuadro por cuadro.
 5. Además hay reglas geométricas simples que dicen *qué* está mal (cadera caída, torso inclinado…).
 
 ```
-Video → MediaPipe → ángulos por cuadro → ventanas de 2 s → clasificador → correcta / incorrecta
+Video → MediaPipe (CNN BlazePose) → ángulos 3D por cuadro → ventanas de 2 s ─┬→ resumen → 6 modelos clásicos ─┐
+                                                                            └→ secuencia → CNN 1D ───────────┴→ correcta / incorrecta
 ```
 
 ## Estructura
@@ -27,6 +29,7 @@ Video → MediaPipe → ángulos por cuadro → ventanas de 2 s → clasificador
 │   ├── extract_features.py  # videos → data/processed/features.csv
 │   ├── train.py             # entrena y evalúa un modelo (RandomForest o MLP)
 │   ├── compare_models.py    # compara 6 modelos y guarda el mejor por ejercicio
+│   ├── train_cnn.py         # CNN 1D (Keras) sobre la secuencia de cuadros
 │   └── predict_realtime.py  # demo con webcam o video
 ├── tests/                   # pytest: features 3D, pose_utils, extracción y pipeline (MediaPipe simulado)
 ├── docs/                    # DATASETS.md y TAREAS.md
@@ -83,6 +86,17 @@ Prueba Regresión logística, K-NN, SVM, Random Forest, Gradient Boosting y MLP 
 elige el de mejor **F1 macro** y lo guarda en `models/<ejercicio>_mejor.joblib` (y `_errores.joblib`).
 Las tablas y reportes quedan en `results/`. (`train.py` sigue sirviendo para entrenar un solo modelo a mano.)
 
+**3b. CNN 1D** (necesita TensorFlow: `pip install -r requirements-cnn.txt`; en Colab ya viene):
+
+```bash
+python src/train_cnn.py                            # correcta / incorrecta → models/<ejercicio>_cnn.keras
+python src/train_cnn.py --target tipo_error        # qué error es → models/<ejercicio>_cnn_errores.keras
+python src/train_cnn.py --entrada completa         # experimento: + coordenadas 3D de 12 articulaciones
+```
+
+Usa `data/processed/secuencias.npz` (lo genera `extract_features.py`) y agrega su fila a la misma tabla de
+`results/comparacion_<target>.csv`, así queda comparada contra los modelos clásicos.
+
 **Todo en Google Colab:** [`notebooks/entrenar_colab.ipynb`](notebooks/entrenar_colab.ipynb) lee los videos de tu
 Drive, extrae features, compara los modelos, hace una gráfica y guarda los modelos en el Drive.
 Ábrelo en https://colab.research.google.com → *GitHub* (marca *Incluir repositorios privados*) → `GordoAbusivo/Ejercicios`.
@@ -95,6 +109,7 @@ python src/predict_realtime.py --exercise plancha                      # webcam,
 python src/predict_realtime.py --exercise sentadilla --errores models/sentadilla_errores.joblib
 python src/predict_realtime.py --exercise lagartija --save demo.mp4    # además graba la demo
 python src/predict_realtime.py --exercise plancha --source video.mp4
+python src/predict_realtime.py --exercise plancha --model models/plancha_cnn.keras --errores models/plancha_cnn_errores.keras
 ```
 
 Si no hay modelo, solo muestra las reglas geométricas. La predicción se suaviza con las últimas 5 ventanas.
@@ -136,14 +151,14 @@ Reparto de trabajo del equipo: [`docs/TAREAS.md`](docs/TAREAS.md).
 ## Decisiones de diseño
 
 - **Validación por persona.** `train.py` separa por persona (prefijo del nombre del archivo). Si un mismo sujeto cae en train y test, la precisión sale inflada. Los archivos de QEVD no dicen quién es la persona (cada clip tiene su propio prefijo), así que la validación con QEVD puede salir optimista: la prueba honesta son los videos propios.
-- **Baseline antes que Transformer.** Con pocos videos, RandomForest/MLP sobre ángulos suele rendir igual o mejor que una red secuencial. Si el profesor pide redes profundas, el siguiente paso natural es una **LSTM/GRU o Transformer sobre la secuencia de ángulos** (misma extracción, otra cabeza), y compararla contra este baseline en el reporte.
+- **CNN 1D sobre la secuencia.** MediaPipe ya es una CNN (BlazePose) que convierte cada imagen en puntos; encima se entrena una CNN 1D propia que recorre los 30 cuadros de la ventana y aprende patrones de movimiento. Se compara en la misma tabla contra los modelos clásicos. Por defecto recibe los ángulos por cuadro: con las coordenadas crudas tiende a aprenderse a las personas (estatura, complexión) en vez de la postura, y eso se puede mostrar como experimento con `--entrada completa`.
 - **Coordenadas 3D.** Se usan las coordenadas *world* de MediaPipe (metros, origen en la cadera) en lugar de los píxeles. En 2D la perspectiva deforma los ángulos si la cámara no está de perfil; en 3D casi no cambian, y las pruebas lo verifican girando esqueletos sintéticos. Cada feature promedia el lado izquierdo y el derecho pesando por su visibilidad.
 
 ## Limitaciones y trabajo futuro
 
 - Solo una persona en cuadro y cuerpo completo visible.
 - Sin conteo de repeticiones ni segmentación por repetición (se usan ventanas fijas).
-- Modelo secuencial (LSTM / Transformer) sobre los ángulos por cuadro.
+- Probar LSTM / Transformer sobre la secuencia y compararlos contra la CNN 1D.
 - Clasificación multiclase del tipo de error (`tipo_error` ya queda en el CSV).
 
 ## Subir a GitHub

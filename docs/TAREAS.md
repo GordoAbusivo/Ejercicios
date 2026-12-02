@@ -56,15 +56,18 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
       O en local: `python src/extract_features.py --workers 4` y luego `python src/compare_models.py`.
 - [ ] Revisar la tabla de `results/comparacion_label.csv`: 6 modelos por ejercicio, se elige el de mejor F1 macro.
 - [ ] `python src/compare_models.py --target tipo_error` para el modelo que dice qué error es.
+- [ ] **CNN 1D (requisito):** `python src/train_cnn.py` y `--target tipo_error`; queda en la misma tabla que los
+      clásicos. Experimento extra: `--entrada completa` (con coordenadas 3D) y comparar.
 - [ ] Guardar para el reporte la gráfica y los reportes de `results/` (precision, recall, F1, matriz de confusión).
 - [ ] **Prueba honesta:** entrenar solo con QEVD y evaluar con los videos propios
       (`extract_features.py --raw data/prueba --out data/processed/prueba.csv`).
-- [ ] Extra si alcanza: LSTM/GRU o CNN 1D sobre la secuencia de ángulos.
+- [ ] Extra si alcanza: LSTM/GRU sobre la secuencia y compararla contra la CNN.
 
 ## 5. Reporte
 - [ ] Estructura: introducción, estado del arte (Pose Trainer, EC3D, Fitness-AQA, QEVD), metodología
-      (MediaPipe → coordenadas 3D → ángulos → ventanas → clasificador), datasets, experimentos, resultados, conclusiones.
+      (MediaPipe → coordenadas 3D → ángulos → ventanas → modelos clásicos y CNN 1D), datasets, experimentos, resultados, conclusiones.
 - [ ] Explicar por qué se usan **coordenadas 3D** (QEVD está de frente; en 2D la perspectiva deforma los ángulos).
+- [ ] Explicar la arquitectura de la CNN 1D (capas de `train_cnn.py`) y por qué recibe ángulos y no píxeles.
 - [ ] Explicar la validación por persona y su límite con QEVD (los clips no dicen quién es la persona).
 - [ ] Limitación: "espalda curva" no se mide bien (MediaPipe no da puntos de la columna).
 - [ ] Ir llenando resultados conforme el rol 4 los entregue; presentación al final.
