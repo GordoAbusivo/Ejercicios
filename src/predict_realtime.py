@@ -49,6 +49,8 @@ def main():
                     if bundle and len(buf) == WINDOW_FRAMES:
                         row = pd.DataFrame([aggregate(buf, args.exercise)])[bundle["columns"]]
                         prob = float(bundle["model"].predict_proba(row)[0][1])
+            else:
+                msgs = ["Muestra el cuerpo completo"]
             ext.draw(frame)
         i += 1
 

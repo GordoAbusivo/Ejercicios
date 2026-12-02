@@ -15,6 +15,10 @@ def _fake_landmarks(vis=0.9):
     return [NS(x=0.5, y=0.25, z=0.1, visibility=vis) for _ in range(33)]
 
 
+def _fake_world(vis=0.8):
+    return [NS(x=0.3, y=-0.4, z=0.05, visibility=vis) for _ in range(33)]
+
+
 class FakeLandmarker:
     """Imita a PoseLandmarker: registra los timestamps y devuelve una persona (o nadie)."""
     instances = []
@@ -25,7 +29,8 @@ class FakeLandmarker:
 
     def detect_for_video(self, image, ts):
         self.timestamps.append(ts)
-        return NS(pose_landmarks=[_fake_landmarks()] if self.person else [])
+        return NS(pose_landmarks=[_fake_landmarks()] if self.person else [],
+                  pose_world_landmarks=[_fake_world()] if self.person else [])
 
     def close(self):
         self.closed = True
@@ -53,10 +58,20 @@ def test_process_devuelve_arreglo_y_none(fake_env):
     ext = pose_utils.PoseExtractor()
     frame = np.zeros((100, 200, 3), np.uint8)
     lm = ext.process(frame)
-    assert lm.shape == (33, 4) and lm[0, 0] == pytest.approx(100.0)
+    # devuelve coordenadas 3D world (metros), no píxeles
+    assert lm.shape == (33, 4) and np.allclose(lm[0], [0.3, -0.4, 0.05, 0.8])
+    # y guarda los píxeles del mismo cuadro para dibujar
+    assert ext.last_image[0, 0] == pytest.approx(100.0)
     ext._landmarker.person = False
     assert ext.process(frame) is None
-    assert ext.last_landmarks is None
+    assert ext.last_landmarks is None and ext.last_image is None
+
+
+def test_world_toma_visibilidad_de_imagen_si_falta():
+    world = [NS(x=1.0, y=2.0, z=3.0, visibility=None)] * 33
+    arr = pose_utils.world_to_array(world, _fake_landmarks(vis=0.7))
+    assert np.allclose(arr[5], [1.0, 2.0, 3.0, 0.7])
+    assert pose_utils.world_to_array(world)[:, 3].max() == 0.0
 
 
 def test_timestamps_crecen_y_new_video_reinicia(fake_env):

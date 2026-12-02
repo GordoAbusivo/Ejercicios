@@ -45,6 +45,10 @@ def main():
 
     print(f"{len(df)} ventanas | correctas={int((y == 1).sum())} incorrectas={int((y == 0).sum())} "
           f"| sujetos={groups.nunique()}")
+    if groups.nunique() >= 0.9 * df.video.nunique():
+        print("AVISO: casi cada video tiene su propio 'sujeto' (pasa con QEVD, cuyos archivos no dicen\n"
+              "       quién es la persona). Si una misma persona aparece en varios videos, la validación\n"
+              "       sale optimista. Para una prueba honesta, evalúa también con videos propios.")
 
     model = build_model(args.model)
     if groups.nunique() >= 3:

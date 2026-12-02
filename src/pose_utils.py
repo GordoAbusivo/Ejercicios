@@ -4,9 +4,14 @@ La API vieja `mp.solutions.pose` fue eliminada de las versiones recientes de Med
 por eso se usa la API "Tasks". La interfaz pública es la misma de antes:
 
     ext = PoseExtractor()
-    lm = ext.process(frame_bgr)   # (33, 4) en píxeles [x, y, z, visibilidad] o None
+    lm = ext.process(frame_bgr)   # (33, 4) coordenadas 3D en metros [x, y, z, visibilidad] o None
+    ext.last_image                # (33, 4) del mismo cuadro, en píxeles de la imagen
     ext.draw(frame_bgr)           # dibuja el esqueleto del último cuadro
     ext.close()
+
+`process` devuelve las coordenadas "world" de MediaPipe (metros, origen en la cadera,
+y hacia abajo). Con ellas los ángulos casi no dependen de dónde está la cámara, así que
+sirven igual de frente (QEVD, webcam) que de perfil (ver features.py).
 
 Diferencias a tener en cuenta:
   * La primera vez se descarga el modelo (.task) a models/. Si no hay internet, bájalo a mano
@@ -88,12 +93,26 @@ def landmarks_to_array(landmarks, width, height):
     return out
 
 
+def world_to_array(world, image=None):
+    """Landmarks world (metros) -> arreglo (33, 4) [x, y, z, visibilidad].
+
+    Si el landmark world no trae visibilidad, se toma la del landmark de imagen."""
+    out = np.zeros((len(world), 4), dtype=float)
+    for i, l in enumerate(world):
+        vis = getattr(l, "visibility", None)
+        if vis is None and image is not None:
+            vis = getattr(image[i], "visibility", None)
+        out[i] = (l.x, l.y, l.z, 0.0 if vis is None else vis)
+    return out
+
+
 class PoseExtractor:
     def __init__(self, model_complexity=1):
         self.model_path = ensure_model(model_complexity)
         self._landmarker = None
         self._ts = 0
         self.last_landmarks = None   # normalizados (0-1), del último cuadro con persona
+        self.last_image = None       # (33, 4) en píxeles del último cuadro con persona
         self.new_video()
 
     def new_video(self):
@@ -103,19 +122,21 @@ class PoseExtractor:
         self._landmarker = _create_landmarker(self.model_path)
         self._ts = 0
         self.last_landmarks = None
+        self.last_image = None
 
     def process(self, frame_bgr):
-        """Devuelve landmarks (33, 4) en píxeles [x, y, z, visibilidad] o None."""
+        """Devuelve landmarks 3D (33, 4) en metros [x, y, z, visibilidad] o None."""
         h, w = frame_bgr.shape[:2]
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         self._ts += FRAME_MS
         res = self._landmarker.detect_for_video(
             mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), self._ts)
-        if not res.pose_landmarks:
-            self.last_landmarks = None
+        if not res.pose_landmarks or not getattr(res, "pose_world_landmarks", None):
+            self.last_landmarks = self.last_image = None
             return None
         self.last_landmarks = res.pose_landmarks[0]
-        return landmarks_to_array(self.last_landmarks, w, h)
+        self.last_image = landmarks_to_array(self.last_landmarks, w, h)
+        return world_to_array(res.pose_world_landmarks[0], self.last_landmarks)
 
     def draw(self, frame_bgr):
         """Dibuja el esqueleto del último cuadro procesado (si se detectó a alguien)."""

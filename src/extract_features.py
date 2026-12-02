@@ -4,10 +4,20 @@ Estructura esperada:
   data/raw/<ejercicio>/<correcta | incorrecta_<tipo_error>>/<persona>_<n>.mp4
   ej: data/raw/lagartija/incorrecta_cadera_caida/ana_003.mp4
 
+Las carpetas de ejercicio pueden venir como en el Drive ("Lagartijas", "Sentadillas",
+"Plancha"): se aceptan mayúsculas y plural. Las carpetas de clase que no se llamen
+`correcta` ni empiecen con `incorrecta_` se IGNORAN con un aviso (p. ej. una carpeta
+personal con videos sin clasificar).
+
 El prefijo antes del primer "_" del nombre del archivo se usa como "sujeto", para
 separar personas entre entrenamiento y prueba (evita que el modelo memorice a alguien).
+
+  python src/extract_features.py                         # todo
+  python src/extract_features.py --exercise plancha      # solo un ejercicio
+  python src/extract_features.py --workers 4             # 4 procesos en paralelo
 """
 import argparse
+from multiprocessing import Pool
 from pathlib import Path
 
 import cv2
@@ -16,9 +26,53 @@ import pandas as pd
 
 from config import MIN_FRAMES, MIN_VISIBILITY, STRIDE_FRAMES, TARGET_FPS, WINDOW_FRAMES
 from features import EXERCISES, aggregate, frame_features
-from pose_utils import PoseExtractor
+import pose_utils
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv"}
+
+
+def exercise_of(dirname):
+    """'Lagartijas' -> 'lagartija', 'Plancha' -> 'plancha'; None si no es un ejercicio."""
+    n = dirname.strip().lower()
+    for ex in EXERCISES:
+        if n in (ex, ex + "s"):
+            return ex
+    return None
+
+
+def label_of(dirname):
+    """'correcta' -> (1, ''); 'incorrecta_cadera_alta' -> (0, 'cadera_alta'); otra -> None."""
+    n = dirname.strip().lower()
+    if n == "correcta":
+        return 1, ""
+    if n.startswith("incorrecta"):
+        return 0, n.replace("incorrecta", "", 1).lstrip("_")
+    return None
+
+
+def find_videos(raw, only=None):
+    """Lista de (ejercicio, label, tipo_error, ruta) y lista de avisos."""
+    jobs, avisos = [], []
+    for ex_dir in sorted(Path(raw).iterdir()) if Path(raw).exists() else []:
+        if not ex_dir.is_dir():
+            continue
+        ex = exercise_of(ex_dir.name)
+        if ex is None:
+            avisos.append(f"Carpeta ignorada (no es un ejercicio): {ex_dir}")
+            continue
+        if only and ex != only:
+            continue
+        for label_dir in sorted(ex_dir.iterdir()):
+            if not label_dir.is_dir():
+                continue
+            lab = label_of(label_dir.name)
+            if lab is None:
+                avisos.append(f"Carpeta ignorada (no es 'correcta' ni 'incorrecta_*'): {label_dir}")
+                continue
+            for vid in sorted(label_dir.iterdir()):
+                if vid.suffix.lower() in VIDEO_EXT:
+                    jobs.append((ex, lab[0], lab[1], vid))
+    return jobs, avisos
 
 
 def video_sequence(path, extractor, exercise):
@@ -50,41 +104,71 @@ def windows(seq):
     return [seq[s:s + WINDOW_FRAMES] for s in range(0, len(seq) - WINDOW_FRAMES + 1, STRIDE_FRAMES)]
 
 
+def rows_for_video(job, extractor):
+    ex, label, error, vid = job
+    seq = video_sequence(vid, extractor, ex)
+    wins = windows(seq)
+    rows = []
+    for k, w in enumerate(wins):
+        row = dict(ejercicio=ex, label=label, tipo_error=error,
+                   sujeto=vid.stem.split("_")[0], video=vid.name, ventana=k)
+        row.update(aggregate(w, ex))
+        rows.append(row)
+    return f"{ex}/{vid.parent.name}/{vid.name}: {len(seq)} cuadros → {len(wins)} ventanas", rows
+
+
+# --- procesamiento en paralelo: cada proceso tiene su propio detector de MediaPipe ---
+_worker_extractor = None
+
+
+def _init_worker():
+    global _worker_extractor
+    _worker_extractor = pose_utils.PoseExtractor()
+
+
+def _work(job):
+    return rows_for_video(job, _worker_extractor)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default="data/raw")
     ap.add_argument("--out", default="data/processed/features.csv")
+    ap.add_argument("--exercise", choices=EXERCISES, default=None, help="procesar solo este ejercicio")
+    ap.add_argument("--workers", type=int, default=1, help="procesos en paralelo (≈ núcleos del CPU)")
     args = ap.parse_args()
 
-    extractor = PoseExtractor()
-    rows = []
-    for ex in EXERCISES:
-        for label_dir in sorted((Path(args.raw) / ex).glob("*")):
-            if not label_dir.is_dir():
-                continue
-            name = label_dir.name
-            label = 1 if name == "correcta" else 0
-            error = "" if label == 1 else name.replace("incorrecta_", "", 1)
-            for vid in sorted(label_dir.iterdir()):
-                if vid.suffix.lower() not in VIDEO_EXT:
-                    continue
-                seq = video_sequence(vid, extractor, ex)
-                wins = windows(seq)
-                print(f"{ex}/{name}/{vid.name}: {len(seq)} cuadros → {len(wins)} ventanas")
-                for k, w in enumerate(wins):
-                    row = dict(ejercicio=ex, label=label, tipo_error=error,
-                               sujeto=vid.stem.split("_")[0], video=vid.name, ventana=k)
-                    row.update(aggregate(w, ex))
-                    rows.append(row)
-    extractor.close()
+    jobs, avisos = find_videos(args.raw, args.exercise)
+    for a in avisos:
+        print("AVISO:", a)
+    if not jobs:
+        print("No se encontraron videos. Revisa la estructura de data/raw (ver data/README.md).")
+        return
+    print(f"{len(jobs)} videos por procesar con {args.workers} proceso(s)\n")
+
+    rows, total = [], len(jobs)
+    if args.workers > 1:
+        pose_utils.ensure_model()  # descargar una sola vez antes de lanzar los procesos
+        with Pool(args.workers, initializer=_init_worker) as pool:
+            for n, (msg, r) in enumerate(pool.imap(_work, jobs, chunksize=4), 1):
+                print(f"[{n}/{total}] {msg}")
+                rows += r
+    else:
+        extractor = pose_utils.PoseExtractor()
+        for n, job in enumerate(jobs, 1):
+            msg, r = rows_for_video(job, extractor)
+            print(f"[{n}/{total}] {msg}")
+            rows += r
+        extractor.close()
 
     if not rows:
-        print("No se encontraron videos. Revisa la estructura de data/raw (ver README).")
+        print("Ningún video dio ventanas válidas (¿se ve el cuerpo completo?).")
         return
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(out, index=False)
-    print(f"\nGuardado: {out} ({len(rows)} ventanas)")
+    sin = total - len({(r["ejercicio"], r["video"]) for r in rows})
+    print(f"\nGuardado: {out} ({len(rows)} ventanas de {total - sin} videos; {sin} videos sin ventanas)")
 
 
 if __name__ == "__main__":

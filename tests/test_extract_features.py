@@ -1,0 +1,92 @@
+"""Pruebas de extract_features.py SIN modelo de MediaPipe (se simula el detector)."""
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pandas as pd
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+pytest.importorskip("mediapipe")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import extract_features as ef  # noqa: E402
+import pose_utils  # noqa: E402
+from test_features import _plancha  # noqa: E402
+
+
+def test_nombres_de_carpeta_del_drive():
+    assert ef.exercise_of("Lagartijas") == "lagartija"
+    assert ef.exercise_of("Sentadillas") == "sentadilla"
+    assert ef.exercise_of("Plancha") == "plancha"
+    assert ef.exercise_of("burpees") is None
+
+
+def test_etiquetas():
+    assert ef.label_of("correcta") == (1, "")
+    assert ef.label_of("incorrecta_cadera_alta") == (0, "cadera_alta")
+    assert ef.label_of("Incorrecta_Cadera_Caida") == (0, "cadera_caida")
+    assert ef.label_of("incorrecta") == (0, "")
+    assert ef.label_of("quecholac_miguel") is None
+
+
+def _video(path, frames=40):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (64, 48))
+    for _ in range(frames):
+        w.write(np.zeros((48, 64, 3), np.uint8))
+    w.release()
+
+
+def _a_landmarks(arr):
+    return [NS(x=float(a[0]), y=float(a[1]), z=float(a[2]), visibility=float(a[3])) for a in arr]
+
+
+class FakeLandmarker:
+    """Devuelve siempre una plancha recta en 3D."""
+
+    def __init__(self):
+        world = _a_landmarks(_plancha())
+        img = [NS(x=0.5, y=0.5, z=0.0, visibility=0.9) for _ in range(33)]
+        self.res = NS(pose_landmarks=[img], pose_world_landmarks=[world])
+
+    def detect_for_video(self, image, ts):
+        return self.res
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def fake_env(monkeypatch):
+    monkeypatch.setattr(pose_utils, "ensure_model", lambda c=1: Path("falso.task"))
+    monkeypatch.setattr(pose_utils, "_create_landmarker", lambda p: FakeLandmarker())
+
+
+def test_estructura_del_drive_y_carpetas_ignoradas(tmp_path, fake_env, monkeypatch, capsys):
+    raw = tmp_path / "raw"
+    _video(raw / "Plancha" / "correcta" / "qevd9b4a8f_001.mp4")
+    _video(raw / "Plancha" / "incorrecta_cadera_alta" / "qevd7be5a9_001.mp4")
+    _video(raw / "Plancha" / "quecholac_miguel" / "miguel_001.mp4")   # sin clasificar
+    (raw / "Plancha" / "notas.txt").write_text("no es video")
+    out = tmp_path / "features.csv"
+
+    monkeypatch.setattr(sys, "argv", ["x", "--raw", str(raw), "--out", str(out)])
+    ef.main()
+
+    salida = capsys.readouterr().out
+    assert "ignorada" in salida and "quecholac_miguel" in salida
+    df = pd.read_csv(out)
+    assert set(df.video) == {"qevd9b4a8f_001.mp4", "qevd7be5a9_001.mp4"}
+    assert set(df.ejercicio) == {"plancha"}
+    assert df.loc[df.label == 0, "tipo_error"].unique().tolist() == ["cadera_alta"]
+    assert df["angulo_cuerpo_mean"].min() > 179                 # plancha recta en 3D
+    assert abs(df["desv_cadera_mean"]).max() < 1e-6
+
+
+def test_filtro_por_ejercicio(tmp_path):
+    raw = tmp_path / "raw"
+    _video(raw / "Plancha" / "correcta" / "a_001.mp4", frames=2)
+    _video(raw / "Sentadillas" / "correcta" / "b_001.mp4", frames=2)
+    jobs, _ = ef.find_videos(raw, only="sentadilla")
+    assert [j[0] for j in jobs] == ["sentadilla"]

@@ -1,84 +1,122 @@
-"""Ángulos y features geométricas a partir de los landmarks de MediaPipe Pose.
+"""Ángulos y features geométricas a partir de las coordenadas 3D de MediaPipe Pose.
 
-`lm` es un arreglo (33, 4) con [x_px, y_px, z, visibilidad] por landmark.
-Se usan solo x, y en píxeles (vista lateral). Se toma el lado del cuerpo
-(izquierdo o derecho) con mayor visibilidad, porque en vista lateral el otro
-lado queda tapado.
+`lm` es un arreglo (33, 4) con [x, y, z, visibilidad] por landmark, en las coordenadas
+"world" de MediaPipe: metros, con el origen en el centro de la cadera, x a la derecha,
+y hacia ABAJO y z hacia la cámara.
+
+¿Por qué 3D? Los ángulos medidos en 3D casi no cambian con la posición de la cámara.
+Así sirven igual para los videos de QEVD (grabados de frente), para Mendeley (de perfil)
+y para la webcam de la demo. En 2D, la perspectiva deformaba los ángulos si no se grababa
+de perfil.
+
+Cada feature se calcula con el lado izquierdo y con el derecho, y se promedia pesando
+por la visibilidad de cada lado: de frente se usan los dos, de perfil domina el que se ve.
 """
 import numpy as np
 
 # Índices de MediaPipe Pose
 SIDES = {
-    "izq": dict(hombro=11, codo=13, muneca=15, cadera=23, rodilla=25, tobillo=27),
-    "der": dict(hombro=12, codo=14, muneca=16, cadera=24, rodilla=26, tobillo=28),
+    "izq": dict(hombro=11, codo=13, muneca=15, cadera=23, rodilla=25, tobillo=27, talon=29, punta=31),
+    "der": dict(hombro=12, codo=14, muneca=16, cadera=24, rodilla=26, tobillo=28, talon=30, punta=32),
 }
+UP = np.array([0.0, -1.0, 0.0])   # "arriba" en coordenadas world (y crece hacia abajo)
 
 FEATURES = {
     "lagartija": ["angulo_codo", "angulo_cuerpo", "desv_cadera"],
-    "sentadilla": ["angulo_rodilla", "angulo_cadera", "inclinacion_torso", "rodilla_adelante"],
+    "sentadilla": ["angulo_rodilla", "angulo_cadera", "inclinacion_torso", "profundidad",
+                   "rodilla_adelante", "apertura_rodillas"],
     "plancha": ["angulo_cuerpo", "desv_cadera", "angulo_codo"],
 }
 EXERCISES = list(FEATURES)
 STATS = ["min", "max", "mean", "std", "range"]
 
+# Landmarks que tienen que verse para cada ejercicio (para calcular la visibilidad)
+_JOINTS = {
+    "lagartija": ["hombro", "codo", "muneca", "cadera", "tobillo"],
+    "plancha": ["hombro", "codo", "muneca", "cadera", "tobillo"],
+    "sentadilla": ["hombro", "cadera", "rodilla", "tobillo"],
+}
+
 
 def angle(a, b, c):
-    """Ángulo en grados en el vértice b, formado por a-b-c."""
+    """Ángulo en grados en el vértice b, formado por a-b-c (sirve en 2D o 3D)."""
     a, b, c = (np.asarray(v, dtype=float) for v in (a, b, c))
     ba, bc = a - b, c - b
     cos = np.dot(ba, bc) / (np.linalg.norm(ba) * np.linalg.norm(bc) + 1e-9)
     return float(np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))))
 
 
-def pick_side(lm):
-    vis = {s: float(np.mean([lm[i, 3] for i in idx.values()])) for s, idx in SIDES.items()}
-    side = max(vis, key=vis.get)
-    return side, vis[side]
+def hip_deviation(hombro, cadera, tobillo, up=UP):
+    """Qué tan arriba o abajo queda la cadera de la línea hombro-tobillo, normalizado por
+    la longitud del cuerpo. Positivo = cadera ALTA, negativo = cadera CAÍDA.
 
-
-def hip_deviation(hombro, cadera, tobillo):
-    """Desviación de la cadera respecto a la línea hombro-tobillo, normalizada por
-    la longitud del cuerpo. Positivo = cadera ARRIBA de la línea (cadera alta),
-    negativo = cadera ABAJO (cadera caída). Asume vista lateral."""
-    cuerpo = np.linalg.norm(tobillo - hombro) + 1e-9
-    dx = tobillo[0] - hombro[0]
-    if abs(dx) < 1e-6:
+    Se toma la parte de la desviación que apunta hacia "arriba" (perpendicular al cuerpo),
+    así no importa desde dónde mire la cámara."""
+    hombro, cadera, tobillo = (np.asarray(v, dtype=float) for v in (hombro, cadera, tobillo))
+    eje = tobillo - hombro
+    largo = np.linalg.norm(eje) + 1e-9
+    eje = eje / largo
+    desv = (cadera - hombro) - np.dot(cadera - hombro, eje) * eje   # componente perpendicular
+    arriba = up - np.dot(up, eje) * eje                              # "arriba" perpendicular al cuerpo
+    n = np.linalg.norm(arriba)
+    if n < 1e-6:          # cuerpo vertical: no hay "arriba" respecto a la línea
         return 0.0
-    t = (cadera[0] - hombro[0]) / dx
-    y_linea = hombro[1] + t * (tobillo[1] - hombro[1])
-    return float((y_linea - cadera[1]) / cuerpo)  # en imagen, y crece hacia abajo
+    return float(np.dot(desv, arriba / n) / largo)
+
+
+def _side_features(p, exercise):
+    sh, el, wr = p["hombro"], p["codo"], p["muneca"]
+    hp, kn, an = p["cadera"], p["rodilla"], p["tobillo"]
+    if exercise in ("lagartija", "plancha"):
+        return {
+            "angulo_codo": angle(sh, el, wr),
+            "angulo_cuerpo": angle(sh, hp, an),
+            "desv_cadera": hip_deviation(sh, hp, an),
+        }
+    if exercise == "sentadilla":
+        pierna = np.linalg.norm(hp - kn) + np.linalg.norm(kn - an) + 1e-9
+        muslo = np.linalg.norm(hp - kn) + 1e-9
+        # dirección del pie en el piso (talón -> punta), sin la componente vertical
+        pie = p["punta"] - p["talon"]
+        pie = pie - np.dot(pie, UP) * UP
+        pie = pie / (np.linalg.norm(pie) + 1e-9)
+        return {
+            "angulo_rodilla": angle(hp, kn, an),
+            "angulo_cadera": angle(sh, hp, kn),
+            "inclinacion_torso": angle(sh, hp, hp + UP),             # 0 = torso erguido
+            "profundidad": float(np.dot(kn - hp, UP) / muslo),       # >0 cadera abajo de la rodilla
+            "rodilla_adelante": float(np.dot(kn - an, pie) / pierna),  # rodilla pasa la punta del pie
+        }
+    raise ValueError(f"Ejercicio desconocido: {exercise}")
 
 
 def frame_features(lm, exercise):
-    """Devuelve (dict de features, visibilidad media del lado usado)."""
-    side, vis = pick_side(lm)
-    p = {k: np.asarray(lm[v, :2], dtype=float) for k, v in SIDES[side].items()}
-    sh, el, wr = p["hombro"], p["codo"], p["muneca"]
-    hp, kn, an = p["cadera"], p["rodilla"], p["tobillo"]
+    """Devuelve (dict de features, visibilidad) para un cuadro.
 
-    if exercise == "lagartija":
-        f = {
-            "angulo_codo": angle(sh, el, wr),
-            "angulo_cuerpo": angle(sh, hp, an),
-            "desv_cadera": hip_deviation(sh, hp, an),
-        }
-    elif exercise == "plancha":
-        f = {
-            "angulo_cuerpo": angle(sh, hp, an),
-            "desv_cadera": hip_deviation(sh, hp, an),
-            "angulo_codo": angle(sh, el, wr),
-        }
-    elif exercise == "sentadilla":
-        pierna = np.linalg.norm(hp - an) + 1e-9
-        f = {
-            "angulo_rodilla": angle(hp, kn, an),
-            "angulo_cadera": angle(sh, hp, kn),
-            "inclinacion_torso": angle(sh, hp, hp + np.array([0.0, -1.0])),  # 0 = erguido
-            "rodilla_adelante": float(abs(kn[0] - an[0]) / pierna),
-        }
-    else:
+    La visibilidad es la media de los puntos que necesita el ejercicio, tomando en cada
+    articulación el lado que mejor se ve."""
+    if exercise not in FEATURES:
         raise ValueError(f"Ejercicio desconocido: {exercise}")
-    return f, vis
+    lm = np.asarray(lm, dtype=float)
+    pts = {s: {k: lm[i, :3] for k, i in idx.items()} for s, idx in SIDES.items()}
+    w = {s: float(np.mean([lm[SIDES[s][j], 3] for j in _JOINTS[exercise]])) for s in SIDES}
+    total = w["izq"] + w["der"]
+    if total < 1e-9:
+        w, total = {"izq": 0.5, "der": 0.5}, 1.0
+
+    por_lado = {s: _side_features(pts[s], exercise) for s in SIDES}
+    f = {k: (w["izq"] * por_lado["izq"][k] + w["der"] * por_lado["der"][k]) / total
+         for k in por_lado["izq"]}
+
+    if exercise == "sentadilla":
+        # rodillas hacia adentro: separación de rodillas / separación de tobillos (≈1 normal)
+        rod = np.linalg.norm(lm[25, :3] - lm[26, :3])
+        tob = np.linalg.norm(lm[27, :3] - lm[28, :3]) + 1e-9
+        f["apertura_rodillas"] = float(rod / tob)
+
+    vis = float(np.mean([max(lm[SIDES["izq"][j], 3], lm[SIDES["der"][j], 3])
+                         for j in _JOINTS[exercise]]))
+    return {k: f[k] for k in FEATURES[exercise]}, vis
 
 
 def aggregate_names(exercise):

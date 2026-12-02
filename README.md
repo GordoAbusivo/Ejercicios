@@ -5,8 +5,9 @@ Proyecto de Machine Learning que analiza un video (o la webcam) y dice si una
 
 **Cómo funciona**
 
-1. **MediaPipe Pose** detecta 33 puntos del cuerpo en cada cuadro.
-2. Con esos puntos se calculan ángulos (codo, rodilla, cadera, alineación del cuerpo).
+1. **MediaPipe Pose** detecta 33 puntos del cuerpo en cada cuadro, con coordenadas **3D** en metros.
+2. Con esos puntos se calculan ángulos en 3D (codo, rodilla, cadera, alineación del cuerpo). Como son 3D,
+   casi no dependen de dónde está la cámara: sirven **de frente** (QEVD, webcam) y de perfil.
 3. Se agrupan en ventanas de 2 s y se resumen (mín, máx, media, desv. est., rango).
 4. Un clasificador decide **correcta / incorrecta**.
 5. Además hay reglas geométricas simples que dicen *qué* está mal (cadera caída, torso inclinado…).
@@ -26,7 +27,8 @@ Video → MediaPipe → ángulos por cuadro → ventanas de 2 s → clasificador
 │   ├── extract_features.py  # videos → data/processed/features.csv
 │   ├── train.py             # entrena y evalúa (RandomForest o red neuronal MLP)
 │   └── predict_realtime.py  # demo con webcam o video
-├── tests/test_features.py
+├── tests/                   # pytest: features 3D, pose_utils, extracción y pipeline (MediaPipe simulado)
+├── docs/                    # DATASETS.md y TAREAS.md
 ├── data/                    # ver data/README.md para la estructura de videos
 └── models/                  # modelos entrenados (.joblib)
 ```
@@ -52,17 +54,19 @@ pip install -r requirements.txt
 
 ## Uso
 
-**1. Graba y organiza tus videos** (ver [`data/README.md`](data/README.md)):
+**1. Baja los videos y organízalos** (ver [`data/README.md`](data/README.md)). La carpeta del Drive con QEVD
+se puede copiar tal cual a `data/raw/` (`Lagartijas/`, `Sentadillas/`, `Plancha/` se reconocen solas):
 
 ```
-data/raw/lagartija/correcta/ana_001.mp4
-data/raw/lagartija/incorrecta_cadera_caida/ana_002.mp4
+data/raw/Plancha/correcta/qevd9b4a8f_001.mp4
+data/raw/Plancha/incorrecta_cadera_caida/miguel_001.mp4
 ```
 
-**2. Extrae features:**
+**2. Extrae features** (los ~1,900 clips de QEVD tardan; usa varios procesos):
 
 ```bash
-python src/extract_features.py
+python src/extract_features.py --workers 4
+python src/extract_features.py --exercise plancha --out data/processed/plancha.csv   # solo uno
 ```
 
 **3. Entrena (uno por ejercicio):**
@@ -89,22 +93,26 @@ Sin `--model` solo muestra las reglas geométricas.
 | Ejercicio | Features principales | Errores típicos |
 |---|---|---|
 | Lagartija | ángulo de codo, alineación hombro-cadera-tobillo, desviación de cadera | cadera caída, cadera alta, no bajar lo suficiente |
-| Sentadilla | ángulo de rodilla y cadera, inclinación del torso, rodilla adelantada | poca profundidad, torso muy inclinado |
+| Sentadilla | ángulo de rodilla y cadera, profundidad, inclinación del torso, rodilla adelantada, apertura de rodillas | poca profundidad, rodillas adelante, rodillas hacia adentro, espalda curva* |
 | Plancha | alineación del cuerpo, desviación de cadera, ángulo de codo | cadera caída, cadera alta |
 
-Los umbrales de `src/exercises.py` son valores iniciales de referencia: **ajústalos con tus propios videos**.
+Los umbrales de `src/exercises.py` son valores iniciales de referencia: **ajústalos con los videos reales**.
+
+\* La curvatura de la espalda no se puede medir con MediaPipe (solo da hombro y cadera, no la columna); el modelo
+la aprende a medias a través de la inclinación del torso y el ángulo de cadera.
 
 ## Dataset
 
-Ningún dataset público trae los tres ejercicios con nuestras etiquetas, así que se combinan:
+Los datos principales son **1,943 clips de QEVD-FIT-300K** (Qualcomm), ya clasificados en el Drive del equipo:
 
-- **Lagartija y sentadilla:** dataset de Mendeley (26 personas, buena/mala forma, solo la vista **lateral**).
-- **Plancha:** **grabación propia**, porque no hay un dataset público descargable con plancha mal hecha.
-  Cada integrante graba ~5 correctas, ~3 con cadera caída y ~3 con cadera alta.
-- Opcional: algunos videos propios de lagartija y sentadilla para probar el modelo con gente que no vio al entrenar.
+| Ejercicio | correcta | errores |
+|---|---|---|
+| Lagartija | 146 | cadera alta 136 · cadera caída 66 · no baja 200 |
+| Sentadilla | 200 | poca profundidad 200 · rodillas adelante 200 · espalda curva 195 |
+| Plancha (sobre antebrazos) | 200 | cadera alta 200 · cadera caída 200 |
 
-**Todo se graba desde un solo ángulo, de perfil** (no 360°): los ángulos se calculan en 2D y solo son correctos con la cámara de lado.
-Se puede variar lado izquierdo/derecho, altura de la cámara, fondo y ropa, pero no grabar de frente.
+Los clips de QEVD están grabados **de frente** (la persona mira a la cámara), por eso los features son 3D.
+Los videos propios se graban **igual: de frente**, y sirven sobre todo como prueba con gente que el modelo no vio.
 
 Lista completa de datasets, links y cómo pedir acceso en [`docs/DATASETS.md`](docs/DATASETS.md):
 Mendeley Seven Fitness Exercises (push-up y squat con buena/mala forma, CC BY 4.0), EC3D (sentadilla y plancha con errores),
@@ -114,9 +122,9 @@ Reparto de trabajo del equipo: [`docs/TAREAS.md`](docs/TAREAS.md).
 
 ## Decisiones de diseño
 
-- **Validación por persona.** `train.py` separa por persona (prefijo del nombre del archivo). Si un mismo sujeto cae en train y test, la precisión sale inflada.
+- **Validación por persona.** `train.py` separa por persona (prefijo del nombre del archivo). Si un mismo sujeto cae en train y test, la precisión sale inflada. Los archivos de QEVD no dicen quién es la persona (cada clip tiene su propio prefijo), así que la validación con QEVD puede salir optimista: la prueba honesta son los videos propios.
 - **Baseline antes que Transformer.** Con pocos videos, RandomForest/MLP sobre ángulos suele rendir igual o mejor que una red secuencial. Si el profesor pide redes profundas, el siguiente paso natural es una **LSTM/GRU o Transformer sobre la secuencia de ángulos** (misma extracción, otra cabeza), y compararla contra este baseline en el reporte.
-- **Vista lateral.** Los ángulos se calculan en 2D, por eso la cámara debe estar de perfil.
+- **Coordenadas 3D.** Se usan las coordenadas *world* de MediaPipe (metros, origen en la cadera) en lugar de los píxeles. En 2D la perspectiva deforma los ángulos si la cámara no está de perfil; en 3D casi no cambian, y las pruebas lo verifican girando esqueletos sintéticos. Cada feature promedia el lado izquierdo y el derecho pesando por su visibilidad.
 
 ## Limitaciones y trabajo futuro
 
