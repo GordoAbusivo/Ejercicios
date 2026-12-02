@@ -1,74 +1,77 @@
 # Reparto de tareas (5 integrantes)
 
-Cada quien tiene un rol principal, y **los 5 se graban haciendo plancha**: es el único ejercicio sin
-dataset público de forma incorrecta. Lagartija y sentadilla salen del dataset de Mendeley.
+**Cambio de plan (2 dic):** ya tenemos **1,943 clips de QEVD** clasificados en el Drive (los tres ejercicios
+con sus errores). Vienen grabados **de frente**, así que el código ahora usa coordenadas **3D** de MediaPipe
+y los videos propios también se graban **de frente**. Los videos propios ya no son la fuente principal:
+sirven de prueba con gente que el modelo no vio.
 
 Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revisa y hace merge.
 
 | # | Rol | Responsable | Entregables |
 |---|---|---|---|
 | 1 | **Integración y demo** | QUECHO | Repo funcionando, revisar PRs, `predict_realtime.py` con webcam, ajuste de reglas en `exercises.py` |
-| 2 | **Datos públicos** | _por asignar_ | Pedir accesos, descargar Mendeley, script de conversión a `data/raw/` |
-| 3 | **Datos propios** | _por asignar_ | Instrucciones de grabación, consentimiento, juntar y revisar los videos de plancha |
+| 2 | **Datos públicos** | _por asignar_ | QEVD en `data/raw/`, revisar calidad de clips, buscar ID de participante en el JSON |
+| 3 | **Datos propios** | _por asignar_ | Juntar y revisar los videos de prueba de los 5 (de frente) |
 | 4 | **Entrenamiento** | _por asignar_ | Correr `extract_features.py` + `train.py`, comparar modelos, tablas y gráficas |
 | 5 | **Reporte** | _por asignar_ | Documento, marco teórico, metodología, presentación |
 
 ## Todos
 
-- [ ] `git pull` → `pip install -r requirements.txt` → `pytest` (deben pasar 15).
-- [ ] Grabarse haciendo **plancha**: ~5 correctas, ~3 con cadera caída y ~3 con cadera alta, de 10-20 s.
-- [ ] **Un solo ángulo, de perfil** (no 360°): cámara a la altura de la cadera, a ~2-3 m, cuerpo completo, buena luz.
-      Lado izquierdo o derecho da igual. Detalle en `docs/DATASETS.md`.
+- [ ] `git pull` → `pip install -r requirements.txt` → `pytest` (deben pasar todas).
+- [ ] Bajar la carpeta del Drive y copiar `Lagartijas/`, `Sentadillas/` y `Plancha/` a `data/raw/` (no hace falta renombrar).
+- [ ] Grabarse **de frente**, cuerpo completo, cámara a ~2-3 m (detalle en `data/README.md`):
+      plancha **sobre antebrazos** (~3 correctas, ~2 cadera caída, ~2 cadera alta); opcional lagartija y sentadilla.
+- [ ] Nombrar los videos con tu prefijo (`miguel_001.mp4`) y ponerlos en la carpeta de su clase.
+      Una carpeta con tu nombre dentro de `Plancha/` **se ignora**.
 - [ ] Subir los videos al Drive del equipo (**no a GitHub**).
-- [ ] Opcional: unas cuantas lagartijas y sentadillas igual de perfil, para probar el modelo con gente que no vio.
 
 ---
 
 ## 1. Integración y demo (QUECHO)
 - [x] Subir los arreglos de MediaPipe al repo.
-- [ ] Verificar en su compu que `pytest` pase y que la demo corra con webcam (`--source 0`); confirmar que el
-      modelo de pose se descarga solo.
-- [ ] Cuando haya `features.csv`, ajustar los umbrales de `src/exercises.py` viendo las distribuciones.
+- [x] Cambiar los features a 3D para que funcionen con los clips de frente de QEVD.
+- [ ] En su compu: `pytest`, y `python src/extract_features.py --exercise plancha` con unos cuantos clips para
+      confirmar que el modelo de pose se baja y que salen ventanas.
+- [ ] Probar la demo con webcam (`--source 0`), de frente.
+- [ ] Con `features.csv`, ajustar los umbrales de `src/exercises.py` viendo las distribuciones por clase.
 - [ ] Revisar PRs del equipo.
 
-## 2. Datos públicos
-- [ ] **Hoy:** pedir acceso a QEVD, Fitness-AQA y FLEX; escribir a los autores de IMCD (plancha con cadera alta/baja).
-      Links en `docs/DATASETS.md`.
-- [ ] Descargar el dataset de Mendeley (7 ejercicios, CC BY 4.0).
-- [ ] Escribir `src/import_mendeley.py`: tomar **solo la vista lateral** de push-up y squat y copiarlos a
-      `data/raw/lagartija/{correcta,incorrecta}/` y `data/raw/sentadilla/{correcta,incorrecta}/` con el nombre
-      `<sujeto>_<n>.mp4`. (Mendeley solo dice buena/mala, así que van a `incorrecta/` sin tipo de error.)
-- [ ] Revisar EC3D: ¿trae videos o solo poses? Si son poses, proponer cómo meterlas (sin MediaPipe).
-- [ ] Tabla para el reporte: dataset, # videos usados, # personas, licencia.
+## 2. Datos públicos (QEVD)
+- [x] Descargar QEVD y separar lagartija, sentadilla y plancha por clase.
+- [ ] Buscar en `fine_grained_labels.json` si hay un campo de participante o sesión. Si lo hay, renombrar los
+      clips con ese prefijo (`<participante>_<n>.mp4`) para que la validación por persona sea real.
+- [ ] Revisar ~10 clips por clase: que se vea el cuerpo completo y que la etiqueta sea correcta. Anotar en el
+      reporte cuántos se descartaron.
+- [ ] Opcional: bajar Mendeley (con features 3D sirven todas sus vistas) para tener más personas.
+- [ ] Tabla para el reporte: dataset, # clips por clase, licencia.
 
-## 3. Datos propios (plancha)
-- [ ] Mandar las instrucciones de grabación al grupo (pueden copiarse de `docs/DATASETS.md`).
-- [ ] Hoja de consentimiento sencilla para quien salga en video.
-- [ ] Juntar los videos de plancha de los 5 y revisar cada uno: de perfil, cuerpo completo, el error bien marcado.
-- [ ] Acomodarlos en `data/raw/plancha/{correcta,incorrecta_cadera_caida,incorrecta_cadera_alta}/` según `data/README.md`.
-- [ ] Si alguien grabó lagartija o sentadilla, guardarlos aparte como conjunto de prueba.
+## 3. Datos propios (prueba)
+- [ ] Mandar al grupo las instrucciones de grabación de `data/README.md` (**de frente**, plancha sobre antebrazos).
+- [ ] Juntar los videos de los 5, revisar que se vea el cuerpo completo y acomodarlos en su clase con el prefijo
+      de cada persona.
+- [ ] Guardarlos también aparte (`data/prueba/`, misma estructura) para evaluar el modelo solo con ellos.
 
 ## 4. Entrenamiento
-- [ ] Mientras llegan los videos: correr `pytest` y entender `train.py` con el CSV sintético de `tests/test_pipeline.py`.
-- [ ] `python src/extract_features.py` → `data/processed/features.csv`.
+- [ ] `python src/extract_features.py --workers 4` (los ~1,900 clips tardan; usar tantos procesos como núcleos).
 - [ ] Por ejercicio: `train.py --model rf` y `--model mlp`. Guardar los reportes (precision, recall, F1, matriz de confusión).
-- [ ] Si hay videos propios de lagartija o sentadilla: entrenar con Mendeley y evaluar con los nuestros.
-- [ ] Plancha: probar también la clasificación por `tipo_error` (cadera caída vs alta).
-- [ ] Extra si alcanza: LSTM/GRU sobre la secuencia de ángulos.
+- [ ] **Prueba honesta:** entrenar solo con QEVD y evaluar con los videos propios
+      (`extract_features.py --raw data/prueba --out data/processed/prueba.csv`).
+- [ ] Clasificación por `tipo_error` (multiclase), sobre todo en sentadilla.
+- [ ] Extra si alcanza: LSTM/GRU o CNN 1D sobre la secuencia de ángulos.
 
 ## 5. Reporte
 - [ ] Estructura: introducción, estado del arte (Pose Trainer, EC3D, Fitness-AQA, QEVD), metodología
-      (MediaPipe → ángulos → ventanas → clasificador), datasets, experimentos, resultados, conclusiones.
-- [ ] Diagrama del pipeline y explicación de cada feature (ángulo de codo, alineación del cuerpo, desviación de cadera, etc.).
-- [ ] Explicar por qué se graba de perfil (ángulos 2D) y por qué se valida **por persona** (GroupKFold).
-- [ ] Explicar de dónde sale cada ejercicio: Mendeley para lagartija y sentadilla, grabación propia para plancha.
+      (MediaPipe → coordenadas 3D → ángulos → ventanas → clasificador), datasets, experimentos, resultados, conclusiones.
+- [ ] Explicar por qué se usan **coordenadas 3D** (QEVD está de frente; en 2D la perspectiva deforma los ángulos).
+- [ ] Explicar la validación por persona y su límite con QEVD (los clips no dicen quién es la persona).
+- [ ] Limitación: "espalda curva" no se mide bien (MediaPipe no da puntos de la columna).
 - [ ] Ir llenando resultados conforme el rol 4 los entregue; presentación al final.
 
 ---
 
 ## Orden sugerido
 
-1. **Días 1-2:** todos instalan y corren `pytest`; rol 2 pide accesos y baja Mendeley; rol 3 manda instrucciones.
-2. **Días 3-5:** todos graban plancha; rol 2 convierte Mendeley; rol 5 escribe intro, estado del arte y metodología.
-3. **Semana 2:** rol 4 entrena y compara; QUECHO ajusta reglas y la demo; rol 5 mete resultados.
+1. **Ya:** todos bajan QEVD a `data/raw/` y corren `pytest`; QUECHO prueba la extracción con unos clips.
+2. **Días 1-3:** rol 4 extrae features de todo QEVD y entrena; todos graban sus videos de prueba (de frente).
+3. **Días 4-7:** prueba con videos propios, ajuste de reglas y demo; rol 5 mete resultados.
 4. **Cierre:** demo en vivo + reporte + presentación.
