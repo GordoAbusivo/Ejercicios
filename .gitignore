@@ -18,6 +18,10 @@ data/processed/
 # Modelo de pose de MediaPipe (se descarga solo la primera vez)
 models/*.task
 models/*.part
+models/*.joblib
+
+# Resultados de compare_models.py (se guardan en el Drive)
+results/
 
 # Sistema
 .DS_Store

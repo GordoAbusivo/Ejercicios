@@ -32,7 +32,8 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
 - [x] Cambiar los features a 3D para que funcionen con los clips de frente de QEVD.
 - [ ] En su compu: `pytest`, y `python src/extract_features.py --exercise plancha` con unos cuantos clips para
       confirmar que el modelo de pose se baja y que salen ventanas.
-- [ ] Probar la demo con webcam (`--source 0`), de frente.
+- [ ] Probar la demo con webcam, de frente: `python src/predict_realtime.py --exercise plancha`
+      (usa `models/plancha_mejor.joblib`); grabar un respaldo con `--save demo.mp4`.
 - [ ] Con `features.csv`, ajustar los umbrales de `src/exercises.py` viendo las distribuciones por clase.
 - [ ] Revisar PRs del equipo.
 
@@ -42,7 +43,6 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
       clips con ese prefijo (`<participante>_<n>.mp4`) para que la validación por persona sea real.
 - [ ] Revisar ~10 clips por clase: que se vea el cuerpo completo y que la etiqueta sea correcta. Anotar en el
       reporte cuántos se descartaron.
-- [ ] Opcional: bajar Mendeley (con features 3D sirven todas sus vistas) para tener más personas.
 - [ ] Tabla para el reporte: dataset, # clips por clase, licencia.
 
 ## 3. Datos propios (prueba)
@@ -52,11 +52,13 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
 - [ ] Guardarlos también aparte (`data/prueba/`, misma estructura) para evaluar el modelo solo con ellos.
 
 ## 4. Entrenamiento
-- [ ] `python src/extract_features.py --workers 4` (los ~1,900 clips tardan; usar tantos procesos como núcleos).
-- [ ] Por ejercicio: `train.py --model rf` y `--model mlp`. Guardar los reportes (precision, recall, F1, matriz de confusión).
+- [ ] Correr `notebooks/entrenar_colab.ipynb` en Colab (lee los videos del Drive, extrae features y compara modelos).
+      O en local: `python src/extract_features.py --workers 4` y luego `python src/compare_models.py`.
+- [ ] Revisar la tabla de `results/comparacion_label.csv`: 6 modelos por ejercicio, se elige el de mejor F1 macro.
+- [ ] `python src/compare_models.py --target tipo_error` para el modelo que dice qué error es.
+- [ ] Guardar para el reporte la gráfica y los reportes de `results/` (precision, recall, F1, matriz de confusión).
 - [ ] **Prueba honesta:** entrenar solo con QEVD y evaluar con los videos propios
       (`extract_features.py --raw data/prueba --out data/processed/prueba.csv`).
-- [ ] Clasificación por `tipo_error` (multiclase), sobre todo en sentadilla.
 - [ ] Extra si alcanza: LSTM/GRU o CNN 1D sobre la secuencia de ángulos.
 
 ## 5. Reporte

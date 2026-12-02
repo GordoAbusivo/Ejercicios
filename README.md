@@ -25,11 +25,14 @@ Video → MediaPipe → ángulos por cuadro → ventanas de 2 s → clasificador
 │   ├── features.py          # ángulos y features por ejercicio
 │   ├── exercises.py         # reglas geométricas (umbrales ajustables)
 │   ├── extract_features.py  # videos → data/processed/features.csv
-│   ├── train.py             # entrena y evalúa (RandomForest o red neuronal MLP)
+│   ├── train.py             # entrena y evalúa un modelo (RandomForest o MLP)
+│   ├── compare_models.py    # compara 6 modelos y guarda el mejor por ejercicio
 │   └── predict_realtime.py  # demo con webcam o video
 ├── tests/                   # pytest: features 3D, pose_utils, extracción y pipeline (MediaPipe simulado)
 ├── docs/                    # DATASETS.md y TAREAS.md
 ├── data/                    # ver data/README.md para la estructura de videos
+├── notebooks/entrenar_colab.ipynb   # todo el proceso en Google Colab con los videos del Drive
+├── results/                 # tablas y reportes de compare_models.py
 └── models/                  # modelos entrenados (.joblib)
 ```
 
@@ -69,22 +72,31 @@ python src/extract_features.py --workers 4
 python src/extract_features.py --exercise plancha --out data/processed/plancha.csv   # solo uno
 ```
 
-**3. Entrena (uno por ejercicio):**
+**3. Compara modelos y elige el mejor** (por ejercicio):
 
 ```bash
-python src/train.py --exercise lagartija --model rf
-python src/train.py --exercise sentadilla --model mlp
-python src/train.py --exercise plancha
+python src/compare_models.py                       # correcta / incorrecta
+python src/compare_models.py --target tipo_error   # qué error es
 ```
 
-**4. Prueba en vivo:**
+Prueba Regresión logística, K-NN, SVM, Random Forest, Gradient Boosting y MLP con validación cruzada por sujeto,
+elige el de mejor **F1 macro** y lo guarda en `models/<ejercicio>_mejor.joblib` (y `_errores.joblib`).
+Las tablas y reportes quedan en `results/`. (`train.py` sigue sirviendo para entrenar un solo modelo a mano.)
+
+**Todo en Google Colab:** [`notebooks/entrenar_colab.ipynb`](notebooks/entrenar_colab.ipynb) lee los videos de tu
+Drive, extrae features, compara los modelos, hace una gráfica y guarda los modelos en el Drive.
+Ábrelo en https://colab.research.google.com → *GitHub* → `GordoAbusivo/Ejercicios`.
+
+**4. Demo en vivo** (con los modelos en `models/`):
 
 ```bash
-python src/predict_realtime.py --exercise lagartija --source 0 --model models/lagartija_rf.joblib
+python src/predict_realtime.py --exercise plancha                      # webcam, usa plancha_mejor.joblib
+python src/predict_realtime.py --exercise sentadilla --errores models/sentadilla_errores.joblib
+python src/predict_realtime.py --exercise lagartija --save demo.mp4    # además graba la demo
 python src/predict_realtime.py --exercise plancha --source video.mp4
 ```
 
-Sin `--model` solo muestra las reglas geométricas.
+Si no hay modelo, solo muestra las reglas geométricas. La predicción se suaviza con las últimas 5 ventanas.
 
 **5. Tests:** `pytest`
 
@@ -115,7 +127,7 @@ Los clips de QEVD están grabados **de frente** (la persona mira a la cámara), 
 Los videos propios se graban **igual: de frente**, y sirven sobre todo como prueba con gente que el modelo no vio.
 
 Lista completa de datasets, links y cómo pedir acceso en [`docs/DATASETS.md`](docs/DATASETS.md):
-Mendeley Seven Fitness Exercises (push-up y squat con buena/mala forma, CC BY 4.0), EC3D (sentadilla y plancha con errores),
+EC3D (sentadilla y plancha con errores),
 QEVD-FIT-300K (Qualcomm), Fitness-AQA, IMCD (plancha con cadera alta/baja), FLEX, EJUST-SQUAT-21.
 
 Reparto de trabajo del equipo: [`docs/TAREAS.md`](docs/TAREAS.md).

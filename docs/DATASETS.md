@@ -42,7 +42,6 @@ Instrucciones completas de grabación en [`data/README.md`](../data/README.md).
 
 | Dataset | Qué tiene | Acceso / nota |
 |---|---|---|
-| **Multi-View Raw Video Dataset of Seven Fitness Exercises** (Mendeley, 2026) <br> https://data.mendeley.com/datasets/kgbb3yn47p/2 | Push-up y sentadilla con buena / mala forma, 26 personas, vistas frontal, lateral y diagonal | Descarga directa, CC BY 4.0. Con los features 3D se pueden usar todas las vistas; trae el sujeto en el nombre, útil para validar por persona. Solo dice buena/mala, sin tipo de error. |
 | **EC3D** (EPFL) <br> https://github.com/Jacoo-Zhao/3D-Pose-Based-Feedback-For-Physical-Exercises | Sentadilla (rodillas hacia adentro, pies muy abiertos) y plancha (espalda arqueada / encorvada), 4 personas | Revisar si trae video o solo poses. |
 | **Fitness-AQA** <br> https://github.com/ParitoshParmar/Fitness-AQA | Sentadilla con barra: rodillas hacia adentro, rodillas adelante, poco profunda | Formulario de Google, uso no comercial. |
 | **IMCD** <br> https://arxiv.org/abs/2506.11774 | Plancha con cadera muy alta / muy baja | No publicado aún; pedir a los autores. |
