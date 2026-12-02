@@ -85,7 +85,8 @@ Las tablas y reportes quedan en `results/`. (`train.py` sigue sirviendo para ent
 
 **Todo en Google Colab:** [`notebooks/entrenar_colab.ipynb`](notebooks/entrenar_colab.ipynb) lee los videos de tu
 Drive, extrae features, compara los modelos, hace una gráfica y guarda los modelos en el Drive.
-Ábrelo en https://colab.research.google.com → *GitHub* → `GordoAbusivo/Ejercicios`.
+Ábrelo en https://colab.research.google.com → *GitHub* (marca *Incluir repositorios privados*) → `GordoAbusivo/Ejercicios`.
+Como el repo es privado, el notebook pide un token en los *Secrets* de Colab; los pasos vienen en la primera celda.
 
 **4. Demo en vivo** (con los modelos en `models/`):
 
