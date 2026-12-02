@@ -35,7 +35,7 @@ def _run(tmp_path, *extra):
         _csv(csv)
     r = subprocess.run([sys.executable, str(ROOT / "src" / "compare_models.py"), "--csv", str(csv),
                         "--out-models", str(tmp_path / "models"), "--out-results", str(tmp_path / "res"),
-                        "--models", "logreg", "rf", "knn", *extra],
+                        "--models", "logreg", "rf", "knn", "mlp", *extra],
                        capture_output=True, text=True, cwd=ROOT)
     assert r.returncode == 0, r.stderr
     return r.stdout
@@ -45,7 +45,7 @@ def test_elige_y_guarda_el_mejor(tmp_path):
     out = _run(tmp_path)
     assert "mejor:" in out and "por sujeto" in out
     tabla = pd.read_csv(tmp_path / "res" / "comparacion_label.csv")
-    assert set(tabla.modelo) == {"logreg", "rf", "knn"} and tabla.elegido.sum() == 1
+    assert set(tabla.modelo) == {"logreg", "rf", "knn", "mlp"} and tabla.elegido.sum() == 1
     assert tabla.f1_macro.max() > 0.9
     b = joblib.load(tmp_path / "models" / "plancha_mejor.joblib")
     assert b["classes"] == ["correcta", "incorrecta"] and b["model_name"]

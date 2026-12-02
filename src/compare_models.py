@@ -31,7 +31,7 @@ from sklearn.model_selection import GroupKFold, StratifiedKFold, cross_val_predi
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.svm import SVC
 
 from config import STRIDE_FRAMES, TARGET_FPS, WINDOW_FRAMES
@@ -84,6 +84,10 @@ def compare_exercise(df, exercise, target, model_keys, out_models, out_results):
         return []
     X, groups = df[cols], df.sujeto.astype(str)
     cv, como = make_cv(groups, y)
+    # Las clases se entrenan como números (0, 1, 2…) y los nombres se guardan aparte: algunas versiones
+    # de scikit-learn truenan con etiquetas de texto (p. ej. la MLP con early_stopping).
+    enc = LabelEncoder().fit(y)
+    y_num = enc.transform(y)
 
     print(f"\n### {exercise} — {len(df)} ventanas de {df.video.nunique()} videos, validación {como}")
     print("    clases:", ", ".join(f"{k}={v}" for k, v in y.value_counts().items()))
@@ -95,7 +99,7 @@ def compare_exercise(df, exercise, target, model_keys, out_models, out_results):
     for key in model_keys:
         nombre, build = MODELS[key]
         t0 = time.time()
-        pred = cross_val_predict(build(), X, y, cv=cv, groups=groups)
+        pred = enc.inverse_transform(cross_val_predict(build(), X, y_num, cv=cv, groups=groups))
         preds[key] = pred
         rows.append(dict(ejercicio=exercise, target=target, modelo=key, nombre=nombre,
                          f1_macro=f1_score(y, pred, average="macro"),
@@ -122,11 +126,11 @@ def compare_exercise(df, exercise, target, model_keys, out_models, out_results):
     print(f"    → mejor: {best['nombre']} (F1 macro {best['f1_macro']:.3f})")
 
     model = MODELS[key][1]()
-    model.fit(X, y)
+    model.fit(X, y_num)
     out_models.mkdir(parents=True, exist_ok=True)
     path = out_models / f"{exercise}_{'mejor' if target == 'label' else 'errores'}.joblib"
     joblib.dump({"model": model, "columns": cols, "exercise": exercise, "target": target,
-                 "classes": list(model.classes_), "model_name": best["nombre"],
+                 "classes": [str(c) for c in enc.classes_], "model_name": best["nombre"],
                  "f1_macro": best["f1_macro"], "window": WINDOW_FRAMES, "fps": TARGET_FPS,
                  "stride": STRIDE_FRAMES}, path)
     print(f"    guardado: {path}")
