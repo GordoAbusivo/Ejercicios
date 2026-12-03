@@ -90,3 +90,39 @@ def test_filtro_por_ejercicio(tmp_path):
     _video(raw / "Sentadillas" / "correcta" / "b_001.mp4", frames=2)
     jobs, _ = ef.find_videos(raw, only="sentadilla")
     assert [j[0] for j in jobs] == ["sentadilla"]
+
+
+def test_checkpoint_continua_si_se_corta(tmp_path, fake_env, monkeypatch, capsys):
+    raw, ckpt, out = tmp_path / "raw", tmp_path / "ckpt", tmp_path / "f.csv"
+    for i in range(6):
+        _video(raw / "Plancha" / ("correcta" if i % 2 else "incorrecta_cadera_caida") / f"q{i}_001.mp4")
+
+    # 1a corrida: se "corta" después del 4o video
+    real, llamadas = ef.rows_for_video, []
+
+    def se_corta(job, extractor):
+        if len(llamadas) == 4:
+            raise KeyboardInterrupt
+        llamadas.append(job[3].name)
+        return real(job, extractor)
+
+    monkeypatch.setattr(ef, "rows_for_video", se_corta)
+    monkeypatch.setattr(sys, "argv", ["x", "--raw", str(raw), "--out", str(out), "--checkpoint", str(ckpt)])
+    with pytest.raises(KeyboardInterrupt):
+        ef.main()
+    assert len(list(ckpt.glob("*.pkl"))) == 4 and not out.exists()
+
+    # 2a corrida: solo procesa los 2 que faltan y el CSV sale completo
+    llamadas.clear()
+    monkeypatch.setattr(ef, "rows_for_video", lambda job, e: (llamadas.append(job[3].name), real(job, e))[1])
+    ef.main()
+    assert len(llamadas) == 2
+    assert "4 videos ya procesados" in capsys.readouterr().out
+    df = pd.read_csv(out)
+    assert df.video.nunique() == 6
+    assert np.load(tmp_path / "f_secuencias.npz")["plancha_X"].shape[0] == len(df)
+
+    # 3a corrida: nada pendiente
+    llamadas.clear()
+    ef.main()
+    assert llamadas == [] and pd.read_csv(out).video.nunique() == 6

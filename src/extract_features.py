@@ -15,6 +15,7 @@ separar personas entre entrenamiento y prueba (evita que el modelo memorice a al
   python src/extract_features.py                         # todo
   python src/extract_features.py --exercise plancha      # solo un ejercicio
   python src/extract_features.py --workers 4             # 4 procesos en paralelo
+  python src/extract_features.py --checkpoint ckpt/      # guarda cada video; si se corta, continúa
 
 Además del CSV (resumen por ventana, para los modelos clásicos) guarda
 data/processed/secuencias.npz con las ventanas cuadro por cuadro, que es la entrada de la CNN
@@ -22,6 +23,7 @@ data/processed/secuencias.npz con las ventanas cuadro por cuadro, que es la entr
 """
 import argparse
 import os
+import pickle
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -156,6 +158,20 @@ def _work(job):
     return rows_for_video(job, _worker_extractor)
 
 
+def _ckpt_file(ckpt, job):
+    ex, _, _, vid = job
+    return Path(ckpt) / f"{ex}__{vid.parent.name}__{vid.stem}.pkl"
+
+
+def _ckpt_save(ckpt, job, result):
+    """Guarda el resultado de un video (escritura atómica: si se corta a la mitad no queda roto)."""
+    f = _ckpt_file(ckpt, job)
+    tmp = f.with_suffix(".tmp")
+    with open(tmp, "wb") as fh:
+        pickle.dump(result, fh)
+    os.replace(tmp, f)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default="data/raw")
@@ -164,6 +180,9 @@ def main():
                     help="npz de secuencias para la CNN (por defecto: secuencias.npz junto al CSV)")
     ap.add_argument("--exercise", choices=EXERCISES, default=None, help="procesar solo este ejercicio")
     ap.add_argument("--workers", type=int, default=1, help="procesos en paralelo (≈ núcleos del CPU)")
+    ap.add_argument("--checkpoint", default=None,
+                    help="carpeta donde se guarda cada video ya procesado; si la corrida se corta, "
+                         "al volver a correr con la misma carpeta continúa donde se quedó")
     args = ap.parse_args()
 
     jobs, avisos = find_videos(args.raw, args.exercise)
@@ -172,23 +191,45 @@ def main():
     if not jobs:
         print("No se encontraron videos. Revisa la estructura de data/raw (ver data/README.md).")
         return
-    print(f"{len(jobs)} videos por procesar con {args.workers} proceso(s)\n")
-
     rows, seqs, total = [], [], len(jobs)
-    if args.workers > 1:
+    hechos = 0
+    if args.checkpoint:
+        Path(args.checkpoint).mkdir(parents=True, exist_ok=True)
+        pendientes = []
+        for job in jobs:
+            try:
+                with open(_ckpt_file(args.checkpoint, job), "rb") as fh:
+                    _, r, sq = pickle.load(fh)
+                rows += r
+                seqs += sq
+                hechos += 1
+            except (FileNotFoundError, EOFError, pickle.UnpicklingError):
+                pendientes.append(job)
+        if hechos:
+            print(f"Checkpoint: {hechos} videos ya procesados en {args.checkpoint}, se continúa con el resto")
+        jobs = pendientes
+    print(f"{len(jobs)} videos por procesar con {args.workers} proceso(s)\n")
+    if not jobs:
+        pass   # todo estaba en el checkpoint
+    elif args.workers > 1:
         pose_utils.ensure_model()  # descargar una sola vez antes de lanzar los procesos
         with Pool(args.workers, initializer=_init_worker) as pool:
-            for n, (msg, r, sq) in enumerate(pool.imap(_work, jobs, chunksize=4), 1):
+            resultados = zip(jobs, pool.imap(_work, jobs, chunksize=4))
+            for n, (job, (msg, r, sq)) in enumerate(resultados, hechos + 1):
                 print(f"[{n}/{total}] {msg}")
                 rows += r
                 seqs += sq
+                if args.checkpoint:
+                    _ckpt_save(args.checkpoint, job, (msg, r, sq))
     else:
         extractor = pose_utils.PoseExtractor()
-        for n, job in enumerate(jobs, 1):
+        for n, job in enumerate(jobs, hechos + 1):
             msg, r, sq = rows_for_video(job, extractor)
             print(f"[{n}/{total}] {msg}")
             rows += r
             seqs += sq
+            if args.checkpoint:
+                _ckpt_save(args.checkpoint, job, (msg, r, sq))
         extractor.close()
 
     if not rows:
