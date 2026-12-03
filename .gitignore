@@ -6,9 +6,15 @@ venv/
 .pytest_cache/
 .ipynb_checkpoints/
 
-# Datos: NO se suben (pesados y salen personas). Ver data/README.md
+# Datos: NO se suben (pesados, salen personas y la licencia de QEVD no permite redistribuirlos).
+# Ver data/README.md
 data/raw/
 data/processed/
+data/prueba/
+*.npz
+*.pkl
+checkpoint/
+resultados_colab/
 *.mp4
 *.mov
 *.avi
@@ -19,6 +25,10 @@ data/processed/
 models/*.task
 models/*.part
 models/*.joblib
+# Modelos entrenados con QEVD (se guardan en el Drive del equipo, no en el repo público)
+models/*.keras
+models/*.json
+models/*.h5
 
 # Resultados de compare_models.py (se guardan en el Drive)
 results/

@@ -99,10 +99,8 @@ Usa `data/processed/secuencias.npz` (lo genera `extract_features.py`) y agrega s
 
 **Todo en Google Colab:** [`notebooks/entrenar_colab.ipynb`](notebooks/entrenar_colab.ipynb) lee los videos de tu
 Drive, extrae features, compara los modelos, hace una gráfica y guarda los modelos en el Drive.
-Ábrelo en https://colab.research.google.com → *GitHub* (marca *Incluir repositorios privados*) → `GordoAbusivo/Ejercicios`.
-Como el repo es privado, el notebook pide un token en los *Secrets* de Colab: el dueño puede usar uno *fine-grained*,
-pero los **colaboradores necesitan un token classic con permiso `repo`** (los fine-grained solo ven repos de su propia cuenta).
-Los pasos vienen en la primera celda.
+Ábrelo en https://colab.research.google.com → *GitHub* → `GordoAbusivo/Ejercicios` → `notebooks/entrenar_colab.ipynb`.
+El repo es público, así que no hace falta token.
 
 **4. Demo en vivo** (con los modelos en `models/`):
 
