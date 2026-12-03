@@ -21,6 +21,7 @@ data/processed/secuencias.npz con las ventanas cuadro por cuadro, que es la entr
 (ver train_cnn.py).
 """
 import argparse
+import os
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -141,6 +142,13 @@ _worker_extractor = None
 
 def _init_worker():
     global _worker_extractor
+    # MediaPipe escribe miles de avisos internos (C++) por stderr; en los procesos de trabajo se
+    # silencian. Los errores de Python igual llegan al proceso principal y se muestran.
+    # Para verlos: EJ_VERBOSE=1 python src/extract_features.py ...
+    if not os.environ.get("EJ_VERBOSE"):
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, 2)
+        os.close(devnull)
     _worker_extractor = pose_utils.PoseExtractor()
 
 
