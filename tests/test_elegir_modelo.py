@@ -36,6 +36,17 @@ def test_auto_elige_el_de_mejor_f1(tmp_path):
     assert m.endswith("lagartija_cnn.keras")
 
 
+def test_tipo_mlp_y_auto_con_mlp_keras(tmp_path):
+    _tablas(tmp_path, ["plancha_mlp.keras", "plancha_mlp_errores.keras", "plancha_mejor.joblib"],
+            [("plancha", "mlp_vectores", .70), ("plancha", "mlp", .60), ("plancha", "logreg", .59)],
+            [("plancha", "mlp_vectores", .62)])
+    kw = dict(models=tmp_path / "models", results=tmp_path / "results")
+    assert mejores_modelos("plancha", "mlp", **kw) == (str(tmp_path / "models" / "plancha_mlp.keras"),
+                                                        str(tmp_path / "models" / "plancha_mlp_errores.keras"))
+    m, e = mejores_modelos("plancha", **kw)
+    assert m.endswith("plancha_mlp.keras") and e.endswith("plancha_mlp_errores.keras")
+
+
 def test_sin_modelos_ni_tablas(tmp_path):
     assert mejores_modelos("plancha", models=tmp_path, results=tmp_path) == ("ninguno", None)
 

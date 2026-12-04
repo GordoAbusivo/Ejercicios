@@ -167,7 +167,7 @@ def run_exercise(args, exercise):
                               columns=classes).to_string() + "\n")
     (out_res / f"{exercise}_{args.target}_{key}_reporte.txt").write_text(reporte, encoding="utf-8")
     tabla = update_table(out_res / f"comparacion_{args.target}.csv", row)
-    otros = tabla[(tabla.ejercicio == exercise) & (~tabla.modelo.str.startswith("cnn"))]
+    otros = tabla[(tabla.ejercicio == exercise) & (~tabla.modelo.str.startswith(("cnn", "mlp_")))]
     if not otros.empty:
         mejor = otros.loc[otros.f1_macro.idxmax()]
         dif = row["f1_macro"] - mejor.f1_macro

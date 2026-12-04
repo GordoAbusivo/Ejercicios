@@ -10,7 +10,25 @@ las clases están desbalanceadas: un modelo que dice "incorrecta" siempre tiene 
 **Validación:** cruzada de 5 folds separando por clip (las ventanas de un mismo video nunca están a la vez en
 entrenamiento y prueba). Datos: 6,612 ventanas de 2 s (lagartija 1,912 · sentadilla 2,786 · plancha 1,914).
 
-## Correcta / incorrecta
+## Requisito de la práctica: MLP
+
+La práctica pide **solo MLP**. La MLP de la primera corrida salió de las peores (0.51 / 0.60 / 0.54) por un
+problema de desbalance: hay 2-3 veces más ventanas "incorrecta" que "correcta" y `MLPClassifier` no compensa eso, así
+que solo predecía "correcta" en el 6-9 % de las ventanas (en realidad son el 26-33 %).
+
+| MLP | Lagartija | Sentadilla | Plancha |
+|---|---|---|---|
+| scikit-learn, sin balancear (1a corrida) | 0.513 | 0.599 | 0.539 |
+| scikit-learn, **balanceada** (medido el 4 dic con el mismo `features.csv`) | 0.640 | 0.618 | 0.598 |
+| Keras con vectores de MediaPipe (`train_mlp.py`) | *por correr en Colab* | | |
+
+`train_mlp.py` es ahora el modelo principal: recibe los vectores de MediaPipe de la ventana (ángulos + coordenadas
+3D normalizadas por el torso), usa pesos por clase, aumento de datos (espejo y giro), L2, dropout y early stopping.
+Falta correrlo con los datos reales (necesita `secuencias.npz`, que está en el Drive).
+
+## Comparación con otros modelos (primera corrida)
+
+### Correcta / incorrecta
 
 | Modelo | Lagartija | Sentadilla | Plancha |
 |---|---|---|---|
@@ -23,7 +41,7 @@ entrenamiento y prueba). Datos: 6,612 ventanas de 2 s (lagartija 1,912 · sentad
 | CNN 1D (ángulos por cuadro) | 0.616 | 0.627 | 0.601 |
 | CNN 1D + coordenadas 3D | **0.732** | 0.628 | **0.607** |
 
-## Qué error es (multiclase)
+### Qué error es (multiclase)
 
 Clases: lagartija 4 (correcta, cadera alta, cadera caída, no baja); sentadilla 4 (correcta, espalda curva, poca
 profundidad, rodillas adelante); plancha 3 (correcta, cadera alta, cadera caída). Al azar: 0.25 / 0.25 / 0.33.
@@ -38,7 +56,12 @@ profundidad, rodillas adelante); plancha 3 (correcta, cadera alta, cadera caída
 | Red neuronal MLP | 0.503 | 0.560 | 0.586 |
 | CNN 1D (ángulos por cuadro) | 0.512 | 0.554 | 0.580 |
 
-## Modelos elegidos para la demo
+## Modelos de la demo
+
+Para la práctica: `<ejercicio>_mlp.keras` + `<ejercicio>_mlp_errores.keras` (TIPO = 'mlp' en el notebook).
+La tabla siguiente es la elección con todos los modelos, solo como referencia.
+
+### Mejor modelo de la comparación
 
 | Ejercicio | Correcta / incorrecta | Tipo de error |
 |---|---|---|

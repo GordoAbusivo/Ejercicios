@@ -9,6 +9,8 @@ tipo:
   'clasico'      <ejercicio>_mejor.joblib / <ejercicio>_errores.joblib
   'cnn'          <ejercicio>_cnn.keras / <ejercicio>_cnn_errores.keras
   'cnn_completa' <ejercicio>_cnn_completa.keras (errores: el mejor disponible)
+  'mlp'          <ejercicio>_mlp.keras (MLP con vectores de MediaPipe, train_mlp.py)
+  'mlp_angulos'  <ejercicio>_mlp_angulos.keras
 
 Devuelve rutas que existen; si no hay modelo, ('ninguno', None) y la demo usa solo las reglas.
 """
@@ -16,7 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
-TIPOS = ("auto", "clasico", "cnn", "cnn_completa")
+TIPOS = ("auto", "clasico", "cnn", "cnn_completa", "mlp", "mlp_angulos")
 
 
 def _ruta(models, ej, modelo_key, errores=False):
@@ -24,8 +26,10 @@ def _ruta(models, ej, modelo_key, errores=False):
     suf = "_errores" if errores else ""
     if modelo_key == "cnn":
         return Path(models) / f"{ej}_cnn{suf}.keras"
-    if modelo_key == "cnn_completa":
-        return Path(models) / f"{ej}_cnn_completa{suf}.keras"
+    if modelo_key in ("cnn_completa", "mlp_angulos"):
+        return Path(models) / f"{ej}_{modelo_key}{suf}.keras"
+    if modelo_key in ("mlp_vectores", "mlp_keras"):   # MLP de train_mlp.py (tipo 'mlp')
+        return Path(models) / f"{ej}_mlp{suf}.keras"
     return Path(models) / (f"{ej}_errores.joblib" if errores else f"{ej}_mejor.joblib")
 
 
@@ -49,7 +53,7 @@ def mejores_modelos(ej, tipo="auto", models="models", results="results"):
         m = _mejor_de_tabla(Path(results) / "comparacion_label.csv", ej, models, False)
         e = _mejor_de_tabla(Path(results) / "comparacion_tipo_error.csv", ej, models, True)
     else:
-        key = {"clasico": "clasico", "cnn": "cnn", "cnn_completa": "cnn_completa"}[tipo]
+        key = "mlp_vectores" if tipo == "mlp" else tipo
         m = _ruta(models, ej, key)
         e = _ruta(models, ej, key, errores=True)
         if not e.exists():   # p. ej. no hay CNN completa de errores: usar el mejor disponible

@@ -22,6 +22,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
@@ -37,6 +38,32 @@ from sklearn.svm import SVC
 from config import STRIDE_FRAMES, TARGET_FPS, WINDOW_FRAMES
 from features import EXERCISES, aggregate_names
 
+class MLPBalanceada(ClassifierMixin, BaseEstimator):
+    """MLPClassifier no acepta class_weight: sin compensar, casi nunca predice la clase minoritaria
+    ("correcta"). Aquí se sobremuestrea la clase minoritaria antes de entrenar."""
+
+    def __init__(self, hidden_layer_sizes=(64, 32), alpha=1e-3, random_state=42):
+        self.hidden_layer_sizes, self.alpha, self.random_state = hidden_layer_sizes, alpha, random_state
+
+    def fit(self, X, y):
+        X, y = np.asarray(X), np.asarray(y)
+        rng = np.random.default_rng(self.random_state)
+        n = np.bincount(y).max() if np.issubdtype(y.dtype, np.integer) else max(np.unique(y, return_counts=True)[1])
+        idx = np.concatenate([rng.choice(np.where(y == c)[0], n, replace=True) for c in np.unique(y)])
+        self.model_ = make_pipeline(StandardScaler(), MLPClassifier(
+            hidden_layer_sizes=self.hidden_layer_sizes, alpha=self.alpha, max_iter=600,
+            early_stopping=True, random_state=self.random_state))
+        self.model_.fit(X[idx], y[idx])
+        self.classes_ = self.model_.classes_
+        return self
+
+    def predict_proba(self, X):
+        return self.model_.predict_proba(np.asarray(X))
+
+    def predict(self, X):
+        return self.model_.predict(np.asarray(X))
+
+
 MODELS = {
     "logreg": ("Regresión logística",
                lambda: make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, class_weight="balanced"))),
@@ -49,9 +76,7 @@ MODELS = {
            lambda: RandomForestClassifier(n_estimators=300, class_weight="balanced", n_jobs=-1, random_state=42)),
     "hgb": ("Gradient Boosting",
             lambda: HistGradientBoostingClassifier(class_weight="balanced", random_state=42)),
-    "mlp": ("Red neuronal MLP",
-            lambda: make_pipeline(StandardScaler(), MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=1000,
-                                                                  early_stopping=True, random_state=42))),
+    "mlp": ("Red neuronal MLP", lambda: MLPBalanceada(hidden_layer_sizes=(64, 32), alpha=1e-3)),
 }
 
 
@@ -158,9 +183,9 @@ def main():
         raise SystemExit("No hubo nada que comparar (revisa el CSV).")
     tabla = pd.DataFrame(rows)
     out = Path(args.out_results) / f"comparacion_{args.target}.csv"
-    if out.exists():   # conservar las filas de la CNN (train_cnn.py) de corridas anteriores
+    if out.exists():   # conservar las filas de train_cnn.py / train_mlp.py de corridas anteriores
         prev = pd.read_csv(out)
-        prev = prev[prev.modelo.astype(str).str.startswith("cnn")]
+        prev = prev[prev.modelo.astype(str).str.startswith(("cnn", "mlp_"))]   # CNN y MLP de Keras
         if not prev.empty:
             tabla = pd.concat([tabla, prev], ignore_index=True)
             tabla["elegido"] = tabla.groupby("ejercicio").f1_macro.transform("max").eq(tabla.f1_macro)

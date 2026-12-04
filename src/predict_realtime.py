@@ -38,9 +38,10 @@ def load_bundle(path):
     path = Path(path)
     if path.suffix == ".keras":
         import tensorflow as tf
+        import mlp_layers  # noqa: F401  (registra la capa NormalizaCuerpo de la MLP)
         meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
         return {"kind": "cnn", "model": tf.keras.models.load_model(path), "classes": meta["classes"],
-                "n_inputs": len(meta["inputs"]), "model_name": meta.get("model_name", "CNN")}
+                "n_inputs": len(meta["inputs"]), "model_name": meta.get("model_name", "red Keras")}
     b = joblib.load(path)
     b["kind"] = "clasico"
     return b

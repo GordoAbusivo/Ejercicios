@@ -9,8 +9,9 @@ Proyecto de Machine Learning que analiza un video (o la webcam) y dice si una
 2. Con esos puntos se calculan ángulos en 3D (codo, rodilla, cadera, alineación del cuerpo). Como son 3D,
    casi no dependen de dónde está la cámara: sirven **de frente** (QEVD, webcam) y de perfil.
 3. Se agrupan en ventanas de 2 s y se resumen (mín, máx, media, desv. est., rango).
-4. Un clasificador decide **correcta / incorrecta**: se comparan 6 modelos clásicos sobre el resumen de la ventana
-   y una **CNN 1D** (Keras) que recorre la secuencia cuadro por cuadro.
+4. Una **MLP** (perceptrón multicapa en Keras, `src/train_mlp.py`) decide **correcta / incorrecta** a partir de los
+   vectores de MediaPipe de la ventana. Es el modelo de la práctica; los modelos clásicos y la CNN 1D quedan solo
+   como comparación para el reporte.
 5. Además hay reglas geométricas simples que dicen *qué* está mal (cadera caída, torso inclinado…).
 
 ```
@@ -29,7 +30,9 @@ Video → MediaPipe (CNN BlazePose) → ángulos 3D por cuadro → ventanas de 2
 │   ├── extract_features.py  # videos → data/processed/features.csv
 │   ├── train.py             # entrena y evalúa un modelo (RandomForest o MLP)
 │   ├── compare_models.py    # compara 6 modelos y guarda el mejor por ejercicio
-│   ├── train_cnn.py         # CNN 1D (Keras) sobre la secuencia de cuadros
+│   ├── train_mlp.py         # MLP (Keras) con los vectores de MediaPipe: el modelo de la práctica
+│   ├── mlp_layers.py        # normalización por tamaño del cuerpo y aumento de datos de la MLP
+│   ├── train_cnn.py         # CNN 1D (Keras) sobre la secuencia de cuadros (comparación)
 │   ├── elegir_modelo.py     # elige el mejor modelo por ejercicio (--model auto)
 │   ├── colab_webcam.py      # demo con la webcam dentro de Google Colab
 │   └── predict_realtime.py  # demo con webcam o video
@@ -88,7 +91,16 @@ Prueba Regresión logística, K-NN, SVM, Random Forest, Gradient Boosting y MLP 
 elige el de mejor **F1 macro** y lo guarda en `models/<ejercicio>_mejor.joblib` (y `_errores.joblib`).
 Las tablas y reportes quedan en `results/`. (`train.py` sigue sirviendo para entrenar un solo modelo a mano.)
 
-**3b. CNN 1D** (necesita TensorFlow: `pip install -r requirements-cnn.txt`; en Colab ya viene):
+**3a. MLP (modelo de la práctica)** (necesita TensorFlow: `pip install -r requirements-cnn.txt`; en Colab ya viene):
+
+```bash
+python src/train_mlp.py                            # bien / mal hecho → models/<ejercicio>_mlp.keras
+python src/train_mlp.py --target tipo_error        # qué error es   → models/<ejercicio>_mlp_errores.keras
+python src/train_mlp.py --entrada angulos          # comparación: MLP solo con ángulos
+python src/predict_realtime.py --exercise plancha --model models/plancha_mlp.keras --errores models/plancha_mlp_errores.keras
+```
+
+**3b. (Opcional, comparación) CNN 1D** (necesita TensorFlow: `pip install -r requirements-cnn.txt`; en Colab ya viene):
 
 ```bash
 python src/train_cnn.py                            # correcta / incorrecta → models/<ejercicio>_cnn.keras

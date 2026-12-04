@@ -1,4 +1,4 @@
-# Para la CNN 1D (train_cnn.py) y para usarla en la demo.
+# TensorFlow para la MLP (train_mlp.py), la CNN 1D (train_cnn.py) y para usarlas en la demo.
 # En Google Colab ya viene instalado.
 -r requirements.txt
 tensorflow>=2.15
