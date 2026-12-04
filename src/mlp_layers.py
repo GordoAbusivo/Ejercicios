@@ -1,66 +1,93 @@
-"""Capa de Keras que normaliza los vectores de MediaPipe por el tamaño del cuerpo.
+"""Capa de Keras que pone el esqueleto en una posición y tamaño estándar antes de la MLP.
 
 Va DENTRO del modelo (train_mlp.py), así la demo le pasa los vectores tal cual salen de
-MediaPipe y la normalización es idéntica al entrenar y al predecir.
+MediaPipe y el procesamiento es idéntico al entrenar y al predecir.
 
-Cada cuadro trae [features del ejercicio (n_feats valores)] + [x, y, z de 12 articulaciones]
-(ver features.JOINTS). Las coordenadas se centran en la cadera y se dividen entre el largo
-del torso (centro de hombros → centro de caderas), para que una persona alta y una baja se vean
-igual y la red se fije en la postura y no en la complexión.
+Cada cuadro trae (ver features.frame_vector):
+  [ángulos del ejercicio (n_feats)] + [x, y, z de 12 articulaciones (36)] + [visibilidad de las 12 (12)]
+
+La capa hace, en cada cuadro:
+  1. Centra las coordenadas en la cadera.
+  2. **Orientación fija**: gira el esqueleto alrededor del eje vertical para que la línea de las
+     caderas (izquierda → derecha) apunte siempre hacia +x. Así las coordenadas no dependen de
+     desde dónde mire la cámara (de frente, de lado o en diagonal).
+  3. **Tamaño fijo**: divide entre el largo del torso (centro de hombros → centro de caderas), para
+     que la red se fije en la postura y no en la estatura ni en la distancia a la cámara.
+Los ángulos y la visibilidad pasan sin cambios.
 """
 import numpy as np
 import keras
 from keras import ops
 
-# posiciones dentro de JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28]
+N_JOINTS = 12
+# posiciones dentro de features.JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28]
 _HOMBROS, _CADERAS = (0, 1), (6, 7)
-# pares izquierda/derecha para el espejo (aumento de datos)
+# pares izquierda/derecha (para el espejo)
 PARES = [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11)]
+
+
+def layout(n_values, n_feats):
+    """¿El vector trae visibilidad? (vectores viejos: n_feats + 36; nuevos: n_feats + 36 + 12)."""
+    if n_values == n_feats + 3 * N_JOINTS + N_JOINTS:
+        return True
+    if n_values == n_feats + 3 * N_JOINTS:
+        return False
+    raise ValueError(f"Vector de {n_values} valores no esperado para {n_feats} ángulos")
 
 
 @keras.saving.register_keras_serializable(package="ejercicios")
 class NormalizaCuerpo(keras.layers.Layer):
-    """(lote, T, n_feats + 36) → misma forma, coordenadas centradas y escaladas por el torso."""
+    """(lote, T, D) → misma forma, con las coordenadas centradas, orientadas y escaladas."""
 
-    def __init__(self, n_feats, **kwargs):
+    def __init__(self, n_feats, orientar=True, **kwargs):
         super().__init__(**kwargs)
         self.n_feats = int(n_feats)
+        self.orientar = bool(orientar)
 
     def call(self, x):
-        feats = x[..., :self.n_feats]
-        coords = x[..., self.n_feats:]
+        nf, nc = self.n_feats, 3 * N_JOINTS
+        feats, coords, resto = x[..., :nf], x[..., nf:nf + nc], x[..., nf + nc:]
         shape = ops.shape(coords)
-        c = ops.reshape(coords, (shape[0], shape[1], 12, 3))
-        hombros = (c[:, :, _HOMBROS[0]] + c[:, :, _HOMBROS[1]]) / 2.0
+        c = ops.reshape(coords, (shape[0], shape[1], N_JOINTS, 3))
         caderas = (c[:, :, _CADERAS[0]] + c[:, :, _CADERAS[1]]) / 2.0
-        torso = ops.sqrt(ops.sum((hombros - caderas) ** 2, axis=-1, keepdims=True)) + 1e-6
-        c = (c - caderas[:, :, None, :]) / torso[:, :, None, :]
-        return ops.concatenate([feats, ops.reshape(c, (shape[0], shape[1], 36))], axis=-1)
+        c = c - caderas[:, :, None, :]
+        if self.orientar:
+            h = c[:, :, _CADERAS[1]] - c[:, :, _CADERAS[0]]          # cadera izq → der
+            a = ops.arctan2(h[..., 2], h[..., 0])[:, :, None]          # ángulo en el plano horizontal (x, z)
+            cos, sin = ops.cos(a), ops.sin(a)
+            cx, cy, cz = c[..., 0], c[..., 1], c[..., 2]
+            c = ops.stack([cos * cx + sin * cz, cy, -sin * cx + cos * cz], axis=-1)
+        hombros = (c[:, :, _HOMBROS[0]] + c[:, :, _HOMBROS[1]]) / 2.0
+        torso = ops.sqrt(ops.sum(hombros ** 2, axis=-1, keepdims=True)) + 1e-6   # caderas ya en el origen
+        c = c / torso[:, :, None, :]
+        return ops.concatenate([feats, ops.reshape(c, (shape[0], shape[1], nc)), resto], axis=-1)
 
     def get_config(self):
-        return {**super().get_config(), "n_feats": self.n_feats}
+        return {**super().get_config(), "n_feats": self.n_feats, "orientar": self.orientar}
 
 
 def espejo(X, n_feats):
-    """Aumento de datos: voltea izquierda↔derecha (cambia de lado las articulaciones y niega x).
-    Los features ya promedian ambos lados, así que no cambian."""
+    """Aumento de datos: voltea izquierda↔derecha (cambia de lado las articulaciones y su
+    visibilidad, y niega x). Los ángulos ya promedian ambos lados, así que no cambian."""
     X = X.copy()
-    c = X[..., n_feats:].reshape(*X.shape[:-1], 12, 3)
+    nc = 3 * N_JOINTS
+    con_vis = layout(X.shape[-1], n_feats)
+    c = X[..., n_feats:n_feats + nc].reshape(*X.shape[:-1], N_JOINTS, 3)
     c2 = c.copy()
     for a, b in PARES:
         c2[..., a, :], c2[..., b, :] = c[..., b, :], c[..., a, :]
     c2[..., 0] *= -1
-    X[..., n_feats:] = c2.reshape(*X.shape[:-1], 36)
+    X[..., n_feats:n_feats + nc] = c2.reshape(*X.shape[:-1], nc)
+    if con_vis:
+        v = X[..., n_feats + nc:].copy()
+        for a, b in PARES:
+            X[..., n_feats + nc + a], X[..., n_feats + nc + b] = v[..., b], v[..., a]
     return X
 
 
-def girar(X, n_feats, grados, rng):
-    """Aumento de datos: gira el esqueleto alrededor del eje vertical (otro ángulo de cámara)."""
+def ruido(X, n_feats, sigma, rng):
+    """Aumento de datos: pequeño ruido en las coordenadas (simula el temblor de MediaPipe)."""
     X = X.copy()
-    c = X[..., n_feats:].reshape(*X.shape[:-1], 12, 3)
-    t = np.radians(rng.uniform(-grados, grados, size=len(X)))[:, None, None]
-    x, z = c[..., 0].copy(), c[..., 2].copy()
-    c[..., 0] = np.cos(t) * x + np.sin(t) * z
-    c[..., 2] = -np.sin(t) * x + np.cos(t) * z
-    X[..., n_feats:] = c.reshape(*X.shape[:-1], 36)
+    nc = 3 * N_JOINTS
+    X[..., n_feats:n_feats + nc] += rng.normal(0, sigma, X[..., n_feats:n_feats + nc].shape).astype(X.dtype)
     return X

@@ -81,7 +81,7 @@ def test_estructura_del_drive_y_carpetas_ignoradas(tmp_path, fake_env, monkeypat
     assert set(df.ejercicio) == {"plancha"}
     assert df.loc[df.label == 0, "tipo_error"].unique().tolist() == ["cadera_alta"]
     X = np.load(tmp_path / "secuencias.npz")["plancha_X"]
-    assert X.shape[0] == len(df) and X.shape[2] == 3 + 36      # 3 ángulos + 12 articulaciones x 3
+    assert X.shape[0] == len(df) and X.shape[2] == 3 + 36 + 12  # ángulos + 12 articulaciones x 3 + visibilidad
     assert X[:, :, 0].min() > 179 and abs(X[:, :, 1]).max() < 1e-6   # plancha recta en 3D
 
 

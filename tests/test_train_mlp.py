@@ -64,20 +64,47 @@ def test_mlp_angulos_y_errores(tmp_path):
         ["cadera_alta", "cadera_caida", "correcta"]
 
 
-def test_normaliza_cuerpo_quita_el_tamano():
-    from mlp_layers import NormalizaCuerpo, espejo
-    lm = _plancha(0.1)
+def _vector(h=0.1, grados=0.0, escala=1.0):
+    from test_features import _plancha
+    lm = _plancha(h, grados)
+    lm[:, :3] *= escala
     f, _ = frame_features(lm, "plancha")
-    a = frame_vector(lm, f, "plancha")
-    lm2 = lm.copy(); lm2[:, :3] *= 1.7                       # misma postura, persona más grande
-    b = frame_vector(lm2, f, "plancha")
+    return frame_vector(lm, f, "plancha")
+
+
+def test_vector_trae_visibilidad():
+    v = _vector()
+    assert len(v) == len(sequence_names("plancha")) == 3 + 36 + 12
+    assert sequence_names("plancha")[-1] == "tobillo_der_vis" and v[-1] == 1.0
+
+
+def test_normaliza_cuerpo_quita_tamano_y_angulo_de_camara():
+    from mlp_layers import NormalizaCuerpo
     capa = NormalizaCuerpo(3)
-    na = np.asarray(capa(np.array([[a]], dtype="float32")))
-    nb = np.asarray(capa(np.array([[b]], dtype="float32")))
-    assert np.allclose(na, nb, atol=1e-5)
-    # espejo dos veces = original
-    X = np.array([[a]], dtype="float32")
-    assert np.allclose(espejo(espejo(X, 3), 3), X)
+    norm = lambda v: np.asarray(capa(np.array([[v]], dtype="float32")))[0, 0]
+    base = norm(_vector())
+    # misma postura con otra estatura y desde otros ángulos de cámara → mismo vector normalizado
+    for escala, grados in ((1.7, 0), (1.0, 45), (0.8, 90), (1.3, 160)):
+        assert np.allclose(norm(_vector(escala=escala, grados=grados)), base, atol=1e-4), (escala, grados)
+    # pero una postura distinta sí cambia
+    assert not np.allclose(norm(_vector(h=-0.1)), base, atol=1e-2)
+
+
+def test_espejo_dos_veces_es_el_original():
+    from mlp_layers import espejo
+    X = np.array([[_vector()]], dtype="float32")
+    X[..., -12:] = np.arange(12)                        # visibilidades distintas para ver que se cambian
+    e = espejo(X, 3)
+    assert e[0, 0, -12] == 1 and e[0, 0, -11] == 0      # izq <-> der
+    assert np.allclose(espejo(e, 3), X)
+
+
+def test_acepta_vectores_viejos_sin_visibilidad():
+    from mlp_layers import NormalizaCuerpo, layout
+    v = _vector()[:-12]
+    assert layout(len(v), 3) is False
+    out = np.asarray(NormalizaCuerpo(3)(np.array([[v]], dtype="float32")))
+    assert out.shape == (1, 1, 39)
 
 
 def test_demo_con_la_mlp(tmp_path, monkeypatch, capsys):

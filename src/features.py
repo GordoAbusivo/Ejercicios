@@ -5,9 +5,11 @@
 y hacia ABAJO y z hacia la cámara.
 
 El vector de cada cuadro (frame_vector) tiene:
-  1. unos pocos ángulos del ejercicio (codo, alineación del cuerpo, cadera, rodilla…), y
+  1. unos pocos ángulos del ejercicio (codo, alineación del cuerpo, cadera, rodilla…),
   2. las coordenadas 3D (x, y, z) de 12 articulaciones: hombros, codos, muñecas, caderas,
-     rodillas y tobillos.
+     rodillas y tobillos, y
+  3. la visibilidad de esas 12 articulaciones (qué tan seguro está MediaPipe de cada punto:
+     baja cuando el punto está tapado y lo está adivinando).
 
 ¿Por qué 3D? Los ángulos medidos en 3D casi no cambian con la posición de la cámara, así
 que sirven igual para los videos de QEVD (grabados de frente) que para la webcam de la demo.
@@ -129,13 +131,15 @@ _JOINT_NAMES = {11: "hombro_izq", 12: "hombro_der", 13: "codo_izq", 14: "codo_de
 
 def sequence_names(exercise):
     """Nombre de cada columna del vector por cuadro (en el orden de frame_vector)."""
-    return FEATURES[exercise] + [f"{_JOINT_NAMES[j]}_{c}" for j in JOINTS for c in "xyz"]
+    return (FEATURES[exercise] + [f"{_JOINT_NAMES[j]}_{c}" for j in JOINTS for c in "xyz"]
+            + [f"{_JOINT_NAMES[j]}_vis" for j in JOINTS])
 
 
 def frame_vector(lm, feats, exercise):
-    """Vector de la persona en un cuadro: ángulos (dict de frame_features) + coordenadas 3D."""
+    """Vector de la persona en un cuadro: ángulos (dict de frame_features) + coordenadas 3D
+    + visibilidad de las 12 articulaciones."""
     lm = np.asarray(lm, dtype=float)
-    return np.concatenate([[feats[k] for k in FEATURES[exercise]], lm[JOINTS, :3].ravel()])
+    return np.concatenate([[feats[k] for k in FEATURES[exercise]], lm[JOINTS, :3].ravel(), lm[JOINTS, 3]])
 
 
 def pad_window(seq, length):

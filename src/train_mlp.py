@@ -9,17 +9,19 @@ Entrada: data/processed/secuencias.npz (lo crea extract_features.py). Cada muest
 de 30 cuadros (2 s); cada cuadro trae los vectores de la persona que da MediaPipe:
   --entrada vectores (por defecto)  ángulos del ejercicio + coordenadas 3D de 12 articulaciones
                                     (hombros, codos, muñecas, caderas, rodillas, tobillos)
+                                    + visibilidad de cada una (MediaPipe la da baja si adivina el punto)
   --entrada angulos                 solo los ángulos / desviación de cadera
 
 Arquitectura (perceptrón multicapa):
-  NormalizaCuerpo (coordenadas centradas en la cadera y divididas entre el largo del torso)
+  NormalizaCuerpo (coordenadas centradas en la cadera, giradas a una orientación fija y divididas
+  entre el largo del torso: no dependen del ángulo de la cámara, la distancia ni la estatura)
   → Normalización → Flatten → Dense(256) → Dropout → Dense(128) → Dropout → Dense(64) → Softmax
   con regularización L2 en las capas densas.
 
 Lo que la hace funcionar:
   - Pesos por clase: hay ~2-3 veces más ventanas "incorrecta" que "correcta"; sin compensarlo la
     MLP casi nunca dice "correcta".
-  - Aumento de datos en entrenamiento: espejo izquierda↔derecha y giro del esqueleto (±15°).
+  - Aumento de datos en entrenamiento: espejo izquierda↔derecha y ruido en las coordenadas.
   - Early stopping con un 15 % de clips apartados.
 
 Validación cruzada de 5 folds separando por clip; métrica F1 macro. Su fila se agrega a
@@ -99,11 +101,12 @@ def build_model(X_train, n_feats, n_classes, con_vectores, l2=1e-4, dropout=0.3)
 
 
 def aumentar(X, y, n_feats, con_vectores, rng):
-    """Original + espejo + giro (solo si hay coordenadas)."""
+    """Original + espejo + ruido (solo si hay coordenadas). No hace falta girar: la capa
+    NormalizaCuerpo ya pone el esqueleto en una orientación fija."""
     if not con_vectores:
         return X, y
-    from mlp_layers import espejo, girar
-    Xa = np.concatenate([X, espejo(X, n_feats), girar(X, n_feats, 15, rng)])
+    from mlp_layers import espejo, ruido
+    Xa = np.concatenate([X, espejo(X, n_feats), ruido(X, n_feats, 0.01, rng)])
     return Xa, np.concatenate([y, y, y])
 
 
