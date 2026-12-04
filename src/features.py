@@ -11,8 +11,8 @@ El vector de cada cuadro (frame_vector) tiene:
   3. la visibilidad de esas 12 articulaciones (qué tan seguro está MediaPipe de cada punto:
      baja cuando el punto está tapado y lo está adivinando).
 
-¿Por qué 3D? Los ángulos medidos en 3D casi no cambian con la posición de la cámara, así
-que sirven igual para los videos de QEVD (grabados de frente) que para la webcam de la demo.
+¿Por qué 3D? Los ángulos medidos en 3D casi no cambian con la posición de la cámara: si la cámara
+de la demo queda un poco girada respecto a la de la grabación, los vectores casi no cambian.
 Cada ángulo se calcula con el lado izquierdo y con el derecho y se promedia pesando por la
 visibilidad de cada lado.
 """

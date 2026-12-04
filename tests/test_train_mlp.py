@@ -128,3 +128,18 @@ def test_demo_con_la_mlp(tmp_path, monkeypatch, capsys):
         demo.process(fr)
     assert len(demo.probs) > 0 and 0 <= demo.probs[-1] <= 1
     assert "MLP" in demo.model_name
+
+
+def test_valida_por_persona_con_dataset_propio(tmp_path):
+    """Con videos <persona>_<n>.mp4 de 5 personas, la validación separa por persona."""
+    npz = tmp_path / "p.npz"
+    _npz(npz, n=10)
+    d = dict(np.load(npz))
+    personas = np.array(["ana", "beto", "carla", "dani", "eva"])
+    d["plancha_sujeto"] = personas[np.arange(len(d["plancha_sujeto"])) % 5]
+    np.savez_compressed(npz, **d)
+    r = subprocess.run([sys.executable, str(ROOT / "src" / "train_mlp.py"), "--npz", str(npz), "--exercise", "plancha",
+                        "--epochs", "5", "--out-models", str(tmp_path / "m"), "--out-results", str(tmp_path / "r")],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "separando por persona (5 personas distintas)" in r.stdout and "fold 5/5" in r.stdout

@@ -24,7 +24,7 @@ Lo que la hace funcionar:
   - Aumento de datos en entrenamiento: espejo izquierda↔derecha y ruido en las coordenadas.
   - Early stopping con un 15 % de clips apartados.
 
-Validación cruzada de 5 folds separando por clip; métrica F1 macro. Su fila se agrega a
+Validación cruzada de 5 folds separando por persona (prefijo del archivo); métrica F1 macro. Su fila se agrega a
 results/resultados_<target>.csv. Guarda models/<ejercicio>_mlp[_angulos][_errores].keras (+ .json);
 en la tabla aparece como mlp_vectores / mlp_angulos.
 """
@@ -115,8 +115,11 @@ def fit(X, y_idx, groups, n_classes, n_feats, con_vectores, epochs, seed=42):
 
     keras.utils.set_random_seed(seed)
     rng = np.random.default_rng(seed)
-    if len(np.unique(groups)) >= 5:
-        tr, va = next(GroupShuffleSplit(n_splits=1, test_size=0.15, random_state=seed).split(X, y_idx, groups))
+    n_grupos = len(np.unique(groups))
+    if n_grupos >= 2:
+        # aparta personas (o videos) completos para el early stopping: ~15 %, mínimo una
+        aparte = max(1, int(round(0.15 * n_grupos)))
+        tr, va = next(GroupShuffleSplit(n_splits=1, test_size=aparte, random_state=seed).split(X, y_idx, groups))
     else:
         tr, va = np.arange(len(X)), np.arange(len(X))
     Xtr, ytr = aumentar(X[tr], y_idx[tr], n_feats, con_vectores, rng)
@@ -150,7 +153,13 @@ def run_exercise(args, exercise):
     print("    clases:", ", ".join(f"{c}={int((y == c).sum())}" for c in classes))
 
     t0 = time.time()
-    splits = list(GroupKFold(n_splits=min(args.folds, len(np.unique(groups)))).split(X, y_idx, groups))
+    n_grupos = len(np.unique(groups))
+    if n_grupos < 2:
+        print("    Solo hay una persona: hace falta grabar a más gente para validar por persona.")
+        return
+    por = "persona" if n_grupos < 0.5 * len(np.unique(videos)) else "video"
+    print(f"    validación cruzada separando por {por} ({n_grupos} {por}s distint{"a" if por == "persona" else "o"}s)")
+    splits = list(GroupKFold(n_splits=min(args.folds, n_grupos)).split(X, y_idx, groups))
     pred = np.empty(len(X), dtype=object)
     for k, (tr, te) in enumerate(splits, 1):
         model, ep = fit(X[tr], y_idx[tr], groups[tr], len(classes), n_feats, con_vectores, args.epochs)
@@ -166,7 +175,8 @@ def run_exercise(args, exercise):
 
     out_res = Path(args.out_results)
     out_res.mkdir(parents=True, exist_ok=True)
-    reporte = (f"{exercise} | target={args.target} | {nombre}\nValidación cruzada por clip (5 folds)\n\n"
+    reporte = (f"{exercise} | target={args.target} | {nombre}\nValidación cruzada separando por {por} "
+               f"({len(splits)} folds)\n\n"
                + classification_report(y, pred, labels=classes, zero_division=0)
                + "\nMatriz de confusión (filas = real, columnas = predicho)\n"
                + pd.DataFrame(confusion_matrix(y, pred, labels=classes), index=classes,

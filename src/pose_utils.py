@@ -11,7 +11,7 @@ por eso se usa la API "Tasks". La interfaz pública es la misma de antes:
 
 `process` devuelve las coordenadas "world" de MediaPipe (metros, origen en la cadera,
 y hacia abajo). Con ellas los ángulos casi no dependen de dónde está la cámara, así que
-sirven igual de frente (QEVD, webcam) que de perfil (ver features.py).
+sirven aunque la cámara no quede exactamente de perfil (ver features.py).
 
 Por defecto usa el modelo **heavy** de MediaPipe Pose (el más preciso; ver config.POSE_MODEL).
 

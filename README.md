@@ -10,25 +10,27 @@ hechas**. MediaPipe saca los vectores de la persona y una **red neuronal MLP** d
 | Tres ejercicios | lagartija, sentadilla y plancha |
 | Representación bien hecho / mal hecho | carpetas `correcta/` e `incorrecta_<error>/` → etiqueta bien / mal hecho |
 | MediaPipe para sacar los vectores de la persona | MediaPipe Pose **heavy** → vector por cuadro (`src/features.py`) |
-| Mínimo 500 muestras por ejercicio | 548 / 795 / 583 videos de QEVD → 1,912 / 2,786 / 1,914 ventanas de 2 s |
-| Cámara lista | `src/predict_realtime.py` (webcam) y `src/colab_webcam.py` (webcam dentro de Colab) |
+| Mínimo 500 muestras por ejercicio | dataset propio grabado con `src/grabar.py`, que lleva la cuenta (~570-660 por ejercicio con el plan de grabación) |
+| Cámara lista | `src/grabar.py` (grabar el dataset), `src/predict_realtime.py` (demo) y `src/colab_webcam.py` (demo en Colab) |
 | Solo MLP | `src/train_mlp.py`: perceptrón multicapa (capas densas) en Keras |
 
 ## Cómo funciona
 
 ```
-video / cámara → MediaPipe Pose heavy → vector de la persona en cada cuadro → ventana de 30 cuadros (2 s) → MLP → bien / mal hecho
+cámara fija de lado → MediaPipe Pose heavy → vector de la persona en cada cuadro → ventana de 30 cuadros (2 s) → MLP → bien / mal hecho
 ```
 
 1. **MediaPipe Pose (modelo heavy)** detecta 33 puntos del cuerpo con coordenadas 3D en metros.
 2. **Vector de la persona** por cuadro (`src/features.py`):
    - unos pocos ángulos del ejercicio (codo, alineación hombro-cadera-tobillo, desviación de la cadera, rodilla…), y
-   - las coordenadas 3D de 12 articulaciones (hombros, codos, muñecas, caderas, rodillas, tobillos).
+   - las coordenadas 3D de 12 articulaciones (hombros, codos, muñecas, caderas, rodillas, tobillos), y
+   - la visibilidad de cada una (MediaPipe la da baja cuando un punto está tapado y lo adivina).
 3. Se juntan **30 cuadros** (2 s a 15 fps) en una muestra.
 4. La **MLP** (`src/train_mlp.py`):
-   `normalización por tamaño del cuerpo → Flatten → Dense(256) → Dropout → Dense(128) → Dropout → Dense(64) → Softmax`,
-   con regularización L2, pesos por clase (hay más muestras "mal hecho"), aumento de datos (espejo izquierda↔derecha
-   y giro ±15°) y early stopping.
+   `normalización del esqueleto → Flatten → Dense(256) → Dropout → Dense(128) → Dropout → Dense(64) → Softmax`.
+   La normalización centra el esqueleto en la cadera, lo gira a una orientación fija y lo escala por el torso, así
+   no depende del ángulo exacto de la cámara, la distancia ni la estatura. Lleva regularización L2, pesos por clase,
+   aumento de datos (espejo izquierda↔derecha y ruido) y early stopping.
 5. Una segunda MLP (opcional) dice **qué error** es (p. ej. cadera caída, poca profundidad).
 
 | Ejercicio | Errores (carpetas `incorrecta_*`) |
@@ -43,9 +45,10 @@ video / cámara → MediaPipe Pose heavy → vector de la persona en cada cuadro
 ├── src/
 │   ├── config.py            # parámetros compartidos (modelo de pose heavy, fps, tamaño de ventana)
 │   ├── pose_utils.py        # MediaPipe Pose (API Tasks), modelo heavy por defecto
+│   ├── grabar.py            # grabar el dataset propio con la cámara (y contar muestras)
 │   ├── features.py          # vector de la persona: ángulos + coordenadas 3D
 │   ├── extract_features.py  # videos → data/processed/secuencias.npz
-│   ├── mlp_layers.py        # normalización por tamaño del cuerpo y aumento de datos
+│   ├── mlp_layers.py        # normalización del esqueleto (posición, orientación, tamaño) y aumento de datos
 │   ├── train_mlp.py         # entrena y evalúa la MLP
 │   ├── predict_realtime.py  # demo con la cámara o con un video
 │   └── colab_webcam.py      # demo con la cámara dentro de Google Colab
@@ -67,12 +70,15 @@ La primera vez se descarga el modelo `pose_landmarker_heavy.task` de MediaPipe a
 
 ## Uso
 
-**1. Videos** en `data/raw/` (ver [`data/README.md`](data/README.md)); la carpeta del Drive con QEVD se copia tal cual:
+**1. Grabar el dataset** con la cámara fija y de lado (plan e instrucciones en [`data/README.md`](data/README.md)):
 
+```bash
+python src/grabar.py --exercise plancha --clase correcta --persona miguel
+python src/grabar.py --exercise plancha --clase incorrecta_cadera_caida --persona miguel
+python src/grabar.py --conteo          # cuántas muestras van por ejercicio y clase
 ```
-data/raw/Plancha/correcta/qevd9b4a8f_001.mp4
-data/raw/Plancha/incorrecta_cadera_caida/miguel_001.mp4
-```
+
+Cada toma queda en `data/raw/<ejercicio>/<clase>/<persona>_<n>.mp4`. Súbanlas al Drive del equipo.
 
 **2. Sacar los vectores con MediaPipe heavy:**
 
@@ -93,7 +99,7 @@ python src/train_mlp.py --entrada angulos     # experimento: la MLP solo con án
 Validación cruzada de 5 folds separando por video; métrica F1 macro. Resultados en `results/resultados_<target>.csv`
 y un reporte con la matriz de confusión por ejercicio.
 
-**4. Cámara:**
+**4. Cámara** (con el mismo acomodo que al grabar):
 
 ```bash
 python src/predict_realtime.py --exercise plancha                  # webcam
@@ -106,24 +112,25 @@ saca los vectores, entrena la MLP y abre la cámara en el navegador.
 
 ## Datos
 
-Videos de **QEVD-FIT-300K** (Qualcomm) ya clasificados en el Drive del equipo, más videos propios del equipo como
-prueba. Ver [`docs/DATASETS.md`](docs/DATASETS.md). Los videos y modelos **no** se suben a GitHub (licencia de
-investigación de QEVD); el `.gitignore` lo evita.
+**Dataset propio** grabado por el equipo con la cámara fija de lado (`src/grabar.py`). Opcionalmente se pueden
+agregar los clips de **QEVD-FIT-300K** (Qualcomm), que están grabados de frente. Ver [`docs/DATASETS.md`](docs/DATASETS.md).
+Los videos y modelos **no** se suben a GitHub; el `.gitignore` lo evita.
 
 Resultados: [`docs/RESULTADOS.md`](docs/RESULTADOS.md) · Tareas del equipo: [`docs/TAREAS.md`](docs/TAREAS.md).
 
 ## Decisiones de diseño
 
-- **Coordenadas 3D de MediaPipe.** QEVD está grabado de frente; en 2D la perspectiva deforma los ángulos.
-  Con las coordenadas *world* de MediaPipe (metros, origen en la cadera) casi no dependen de la cámara.
-- **Normalización por tamaño del cuerpo** dentro de la MLP: coordenadas centradas en la cadera y divididas entre el
-  largo del torso, para que la red se fije en la postura y no en la estatura.
+- **Cámara fija de lado.** De perfil se ve lo que decide si el ejercicio está bien: la línea hombro-cadera-tobillo
+  (lagartija y plancha), la profundidad y la espalda (sentadilla). Se graba y se prueba con el mismo acomodo.
+- **Coordenadas 3D de MediaPipe** en vez de píxeles: si la cámara queda un poco girada o movida, los ángulos y la
+  postura casi no cambian.
+- **Normalización del esqueleto** dentro de la MLP: centrado en la cadera, girado a una orientación fija y dividido
+  entre el largo del torso, para que la red se fije en la postura y no en la estatura, la distancia ni el ángulo.
 - **Pesos por clase.** Hay 2-3 veces más muestras "mal hecho"; sin compensarlo la MLP casi nunca dice "bien hecho".
-- **Validación separando por video**: las ventanas de un mismo video nunca están a la vez en entrenamiento y prueba.
+- **Validación separando por persona**: las muestras de una persona nunca están a la vez en entrenamiento y prueba.
 
 ## Limitaciones
 
-- QEVD está grabado de frente: en plancha y lagartija la cadera y las piernas quedan tapadas y MediaPipe las estima.
-  Por eso se usa el modelo heavy, el más preciso.
-- Los clips de QEVD no dicen quién es la persona: la prueba honesta es con el equipo frente a la cámara.
-- "Espalda curva" no se mide directamente (MediaPipe no da puntos de la columna).
+- El dataset propio tiene pocas personas (el equipo): la MLP puede funcionar peor con alguien de complexión muy distinta.
+- De lado, el brazo y la pierna del lado lejano quedan tapados; MediaPipe los estima (la visibilidad lo indica).
+- "Espalda curva" no se mide directamente (MediaPipe no da puntos de la columna, solo hombros y caderas).

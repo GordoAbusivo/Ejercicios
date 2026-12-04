@@ -6,23 +6,22 @@ Modelo: **MLP** (`src/train_mlp.py`) sobre los vectores de la persona que saca *
 2-3 veces más muestras "mal hecho" que "bien hecho": un modelo que siempre dice "mal hecho" tendría ~70 % de
 exactitud pero F1 macro ~0.43.
 
-**Validación:** cruzada de 5 folds separando por video (las ventanas de un mismo video nunca están a la vez en
-entrenamiento y prueba).
+**Validación:** cruzada separando por **persona** (las muestras de una persona nunca están a la vez en
+entrenamiento y prueba): con 5 personas, se entrena con 4 y se prueba con la quinta, 5 veces.
 
-**Datos:** QEVD-FIT-300K, ventanas de 2 s (30 cuadros).
+**Datos:** dataset propio grabado con la cámara fija de lado (`src/grabar.py`), ventanas de 2 s (30 cuadros).
 
-| Ejercicio | Videos | Muestras (ventanas) |
-|---|---|---|
-| Lagartija | 548 | 1,912 |
-| Sentadilla | 795 | 2,786 |
-| Plancha | 583 | 1,914 |
+| Ejercicio | Personas | Videos | Muestras (ventanas) |
+|---|---|---|---|
+| Lagartija | | | |
+| Sentadilla | | | |
+| Plancha | | | |
 
-(Conteo con el modelo *full*; con *heavy* se actualiza al volver a extraer — `extract_features.py` lo imprime.)
+(El conteo real lo imprime `extract_features.py`; el paso 4 del notebook arma esta tabla.)
 
 ## Bien hecho / mal hecho
 
-> Pendiente: correr `notebooks/entrenar_colab.ipynb` con MediaPipe heavy y copiar aquí
-> `results/resultados_label.csv`.
+> Pendiente: grabar el dataset, correr `notebooks/entrenar_colab.ipynb` y copiar aquí `results/resultados_label.csv`.
 
 | MLP | Lagartija | Sentadilla | Plancha |
 |---|---|---|---|
@@ -48,9 +47,9 @@ Al azar sería 0.25 / 0.25 / 0.33.
 
 ## Limitaciones
 
-1. **QEVD está grabado de frente**: en plancha y lagartija la cabeza y el torso tapan cadera, rodillas y tobillos,
-   así que MediaPipe estima esos puntos en lugar de verlos. Por eso se usa el modelo heavy, el más preciso.
-2. **Los clips no dicen quién es la persona.** La validación separa por video, no por persona: si alguien aparece en
-   varios clips, las métricas pueden salir optimistas. La prueba honesta es con el equipo frente a la cámara.
-3. **"Espalda curva" no se mide directamente**: MediaPipe no da puntos de la columna, solo hombro y cadera.
-4. Las ventanas heredan la etiqueta de todo el video: en un video "mal hecho" puede haber ventanas que se ven bien.
+1. **Pocas personas** (el equipo): la MLP puede funcionar peor con alguien de complexión o forma de moverse muy
+   distinta. La validación por persona mide justo eso.
+2. **De lado, el brazo y la pierna del lado lejano quedan tapados**; MediaPipe los estima (su visibilidad baja lo
+   indica y la MLP la recibe).
+3. **"Espalda curva" no se mide directamente**: MediaPipe no da puntos de la columna, solo hombros y caderas.
+4. Las ventanas heredan la etiqueta de todo el video: en una toma "mal hecho" puede haber ventanas que se ven bien.
