@@ -30,6 +30,8 @@ Video → MediaPipe (CNN BlazePose) → ángulos 3D por cuadro → ventanas de 2
 │   ├── train.py             # entrena y evalúa un modelo (RandomForest o MLP)
 │   ├── compare_models.py    # compara 6 modelos y guarda el mejor por ejercicio
 │   ├── train_cnn.py         # CNN 1D (Keras) sobre la secuencia de cuadros
+│   ├── elegir_modelo.py     # elige el mejor modelo por ejercicio (--model auto)
+│   ├── colab_webcam.py      # demo con la webcam dentro de Google Colab
 │   └── predict_realtime.py  # demo con webcam o video
 ├── tests/                   # pytest: features 3D, pose_utils, extracción y pipeline (MediaPipe simulado)
 ├── docs/                    # DATASETS.md y TAREAS.md
@@ -105,6 +107,7 @@ El repo es público, así que no hace falta token.
 **4. Demo en vivo** (con los modelos en `models/`):
 
 ```bash
+python src/predict_realtime.py --exercise plancha --model auto         # webcam, el de mejor F1 (results/)
 python src/predict_realtime.py --exercise plancha                      # webcam, usa plancha_mejor.joblib
 python src/predict_realtime.py --exercise sentadilla --errores models/sentadilla_errores.joblib
 python src/predict_realtime.py --exercise lagartija --save demo.mp4    # además graba la demo
@@ -147,6 +150,8 @@ EC3D (sentadilla y plancha con errores),
 QEVD-FIT-300K (Qualcomm), Fitness-AQA, IMCD (plancha con cadera alta/baja), FLEX, EJUST-SQUAT-21.
 
 Reparto de trabajo del equipo: [`docs/TAREAS.md`](docs/TAREAS.md).
+
+**Resultados** (tablas, modelos elegidos y limitaciones): [`docs/RESULTADOS.md`](docs/RESULTADOS.md).
 
 ## Decisiones de diseño
 

@@ -4,6 +4,7 @@
   python src/predict_realtime.py --exercise sentadilla --source video.mp4
   python src/predict_realtime.py --exercise plancha --errores models/plancha_errores.joblib
   python src/predict_realtime.py --exercise plancha --model models/plancha_cnn.keras   # la CNN
+  python src/predict_realtime.py --exercise plancha --model auto       # el de mejor F1 (results/comparacion_*.csv)
   python src/predict_realtime.py --exercise lagartija --save demo.mp4  # graba la demo
   python src/predict_realtime.py --exercise plancha --model ninguno     # solo reglas
   python src/predict_realtime.py --exercise plancha --source clip.mp4 --save out.mp4 --no-window  # Colab
@@ -151,11 +152,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exercise", required=True, choices=EXERCISES)
     ap.add_argument("--source", default="0", help="0 = webcam, o ruta de un video")
-    ap.add_argument("--model", default=None, help="por defecto models/<ejercicio>_mejor.joblib")
+    ap.add_argument("--model", default=None,
+                    help="ruta, 'auto' (mejor F1 según results/) o nada = models/<ejercicio>_mejor.joblib")
     ap.add_argument("--errores", default=None, help="modelo de tipo de error (opcional)")
     ap.add_argument("--save", default=None, help="guardar el video de la demo (mp4)")
     ap.add_argument("--no-window", action="store_true", help="no abrir ventana (Colab / servidor)")
     args = ap.parse_args()
+
+    if args.model == "auto":
+        from elegir_modelo import mejores_modelos
+        args.model, auto_err = mejores_modelos(args.exercise)
+        args.errores = args.errores or auto_err
+        print("Elegidos automáticamente:", args.model, "|", args.errores)
 
     cap = cv2.VideoCapture(int(args.source) if args.source.isdigit() else args.source)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
