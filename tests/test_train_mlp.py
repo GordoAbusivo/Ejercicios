@@ -50,7 +50,7 @@ def _run(tmp_path, *extra):
 def test_mlp_vectores(tmp_path):
     out = _run(tmp_path)
     assert "MLP (vectores MediaPipe)" in out
-    t = pd.read_csv(tmp_path / "r" / "comparacion_label.csv")
+    t = pd.read_csv(tmp_path / "r" / "resultados_label.csv")
     assert t[t.modelo == "mlp_vectores"].f1_macro.iloc[0] > 0.8
     meta = json.loads((tmp_path / "m" / "plancha_mlp.json").read_text())
     assert meta["inputs"] == sequence_names("plancha") and meta["classes"] == ["correcta", "incorrecta"]

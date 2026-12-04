@@ -137,3 +137,13 @@ def test_ensure_model_descarga_y_limpia_si_falla(tmp_path, monkeypatch):
 def test_model_complexity_invalido():
     with pytest.raises(ValueError):
         pose_utils.ensure_model(7)
+
+
+def test_por_defecto_usa_heavy(tmp_path, monkeypatch):
+    monkeypatch.setattr(pose_utils, "MODELS_DIR", tmp_path)
+    for nombre in ("lite", "full", "heavy"):
+        (tmp_path / f"pose_landmarker_{nombre}.task").write_bytes(b"x")
+    assert pose_utils.ensure_model() == tmp_path / "pose_landmarker_heavy.task"
+    assert pose_utils.ensure_model("full") == tmp_path / "pose_landmarker_full.task"
+    with pytest.raises(ValueError):
+        pose_utils.ensure_model("gigante")

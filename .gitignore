@@ -24,13 +24,12 @@ resultados_colab/
 # Modelo de pose de MediaPipe (se descarga solo la primera vez)
 models/*.task
 models/*.part
-models/*.joblib
-# Modelos entrenados con QEVD (se guardan en el Drive del equipo, no en el repo público)
+# MLP entrenadas con QEVD (se guardan en el Drive del equipo, no en el repo público)
 models/*.keras
 models/*.json
 models/*.h5
 
-# Resultados de compare_models.py (se guardan en el Drive)
+# Resultados de train_mlp.py (se guardan en el Drive)
 results/
 
 # Sistema

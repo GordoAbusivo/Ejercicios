@@ -9,8 +9,7 @@ Uso en una celda de Colab (con el repo como directorio actual):
 
     import sys; sys.path.insert(0, 'src')
     from colab_webcam import webcam_demo
-    webcam_demo('plancha', model='models/plancha_mejor.joblib',
-                errores='models/plancha_errores.joblib', segundos=120)
+    webcam_demo('plancha', segundos=120)   # usa models/plancha_mlp.keras (+ _mlp_errores.keras)
 
 El navegador pide permiso para usar la cámara. Para terminar: botón "Detener" o al
 cumplirse `segundos`. Con guardar='demo.mp4' también graba lo que se ve.
@@ -85,7 +84,7 @@ def webcam_demo(exercise, model=None, errores=None, segundos=120, ancho=640, esp
     """Corre la demo con la webcam del navegador dentro de una celda de Colab.
 
     exercise: 'lagartija' | 'sentadilla' | 'plancha'
-    model / errores: rutas a .joblib o .keras (como en predict_realtime.py)
+    model / errores: rutas a las MLP .keras (por defecto models/<ejercicio>_mlp[_errores].keras)
     segundos: duración máxima; espejo: voltear la imagen como selfie
     guardar: ruta .mp4 para grabar lo que se ve (opcional)
     """

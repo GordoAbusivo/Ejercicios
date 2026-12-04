@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from features import (FEATURES, UP, aggregate, aggregate_names, angle,  # noqa: E402
+from features import (FEATURES, UP, angle,  # noqa: E402
                       frame_features, hip_deviation)
 
 L, R = 0, 1
@@ -89,7 +89,6 @@ def test_columnas_en_orden():
     for ex in FEATURES:
         f, _ = frame_features(_plancha() if ex != "sentadilla" else _sentadilla(), ex)
         assert list(f) == FEATURES[ex]
-    assert list(aggregate(np.random.rand(30, 3), "lagartija")) == aggregate_names("lagartija")
 
 
 # --- plancha ---------------------------------------------------------------

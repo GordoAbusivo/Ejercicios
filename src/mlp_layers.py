@@ -4,7 +4,7 @@ Va DENTRO del modelo (train_mlp.py), así la demo le pasa los vectores tal cual 
 MediaPipe y la normalización es idéntica al entrenar y al predecir.
 
 Cada cuadro trae [features del ejercicio (n_feats valores)] + [x, y, z de 12 articulaciones]
-(ver features.CNN_JOINTS). Las coordenadas se centran en la cadera y se dividen entre el largo
+(ver features.JOINTS). Las coordenadas se centran en la cadera y se dividen entre el largo
 del torso (centro de hombros → centro de caderas), para que una persona alta y una baja se vean
 igual y la red se fije en la postura y no en la complexión.
 """
@@ -12,7 +12,7 @@ import numpy as np
 import keras
 from keras import ops
 
-# posiciones dentro de CNN_JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28]
+# posiciones dentro de JOINTS = [11,12,13,14,15,16,23,24,25,26,27,28]
 _HOMBROS, _CADERAS = (0, 1), (6, 7)
 # pares izquierda/derecha para el espejo (aumento de datos)
 PARES = [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11)]

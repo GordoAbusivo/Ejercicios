@@ -1,16 +1,18 @@
-"""Ángulos y features geométricas a partir de las coordenadas 3D de MediaPipe Pose.
+"""Vectores de la persona a partir de MediaPipe Pose: lo que recibe la MLP.
 
 `lm` es un arreglo (33, 4) con [x, y, z, visibilidad] por landmark, en las coordenadas
 "world" de MediaPipe: metros, con el origen en el centro de la cadera, x a la derecha,
 y hacia ABAJO y z hacia la cámara.
 
-¿Por qué 3D? Los ángulos medidos en 3D casi no cambian con la posición de la cámara.
-Así sirven igual para los videos de QEVD (grabados de frente), para Mendeley (de perfil)
-y para la webcam de la demo. En 2D, la perspectiva deformaba los ángulos si no se grababa
-de perfil.
+El vector de cada cuadro (frame_vector) tiene:
+  1. unos pocos ángulos del ejercicio (codo, alineación del cuerpo, cadera, rodilla…), y
+  2. las coordenadas 3D (x, y, z) de 12 articulaciones: hombros, codos, muñecas, caderas,
+     rodillas y tobillos.
 
-Cada feature se calcula con el lado izquierdo y con el derecho, y se promedia pesando
-por la visibilidad de cada lado: de frente se usan los dos, de perfil domina el que se ve.
+¿Por qué 3D? Los ángulos medidos en 3D casi no cambian con la posición de la cámara, así
+que sirven igual para los videos de QEVD (grabados de frente) que para la webcam de la demo.
+Cada ángulo se calcula con el lado izquierdo y con el derecho y se promedia pesando por la
+visibilidad de cada lado.
 """
 import numpy as np
 
@@ -28,7 +30,6 @@ FEATURES = {
     "plancha": ["angulo_cuerpo", "desv_cadera", "angulo_codo"],
 }
 EXERCISES = list(FEATURES)
-STATS = ["min", "max", "mean", "std", "range"]
 
 # Landmarks que tienen que verse para cada ejercicio (para calcular la visibilidad)
 _JOINTS = {
@@ -119,28 +120,8 @@ def frame_features(lm, exercise):
     return {k: f[k] for k in FEATURES[exercise]}, vis
 
 
-def aggregate_names(exercise):
-    return [f"{n}_{s}" for n in FEATURES[exercise] for s in STATS]
-
-
-def aggregate(seq, exercise):
-    """seq: (T, F) → dict con min, max, media, desv. est. y rango por feature."""
-    seq = np.asarray(seq, dtype=float)
-    out = {}
-    for j, n in enumerate(FEATURES[exercise]):
-        c = seq[:, j]
-        out[f"{n}_min"] = float(c.min())
-        out[f"{n}_max"] = float(c.max())
-        out[f"{n}_mean"] = float(c.mean())
-        out[f"{n}_std"] = float(c.std())
-        out[f"{n}_range"] = float(c.max() - c.min())
-    return out
-
-
-# --- Entrada para la CNN 1D: secuencia de vectores por cuadro ----------------------------
-# Cada cuadro = los features del ejercicio + coordenadas 3D (x, y, z) de 12 articulaciones.
-# Las coordenadas dejan que la CNN aprenda patrones que los ángulos a mano no capturan.
-CNN_JOINTS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]   # hombros, codos, muñecas, caderas, rodillas, tobillos
+# --- Vector por cuadro: ángulos del ejercicio + coordenadas 3D de 12 articulaciones ---------
+JOINTS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]   # hombros, codos, muñecas, caderas, rodillas, tobillos
 _JOINT_NAMES = {11: "hombro_izq", 12: "hombro_der", 13: "codo_izq", 14: "codo_der", 15: "muneca_izq",
                 16: "muneca_der", 23: "cadera_izq", 24: "cadera_der", 25: "rodilla_izq", 26: "rodilla_der",
                 27: "tobillo_izq", 28: "tobillo_der"}
@@ -148,17 +129,17 @@ _JOINT_NAMES = {11: "hombro_izq", 12: "hombro_der", 13: "codo_izq", 14: "codo_de
 
 def sequence_names(exercise):
     """Nombre de cada columna del vector por cuadro (en el orden de frame_vector)."""
-    return FEATURES[exercise] + [f"{_JOINT_NAMES[j]}_{c}" for j in CNN_JOINTS for c in "xyz"]
+    return FEATURES[exercise] + [f"{_JOINT_NAMES[j]}_{c}" for j in JOINTS for c in "xyz"]
 
 
 def frame_vector(lm, feats, exercise):
-    """Vector por cuadro para la CNN: features (dict de frame_features) + coordenadas 3D."""
+    """Vector de la persona en un cuadro: ángulos (dict de frame_features) + coordenadas 3D."""
     lm = np.asarray(lm, dtype=float)
-    return np.concatenate([[feats[k] for k in FEATURES[exercise]], lm[CNN_JOINTS, :3].ravel()])
+    return np.concatenate([[feats[k] for k in FEATURES[exercise]], lm[JOINTS, :3].ravel()])
 
 
 def pad_window(seq, length):
-    """Rellena una ventana corta repitiendo el último cuadro (la CNN necesita largo fijo)."""
+    """Rellena una ventana corta repitiendo el último cuadro (la MLP necesita largo fijo)."""
     seq = np.asarray(seq, dtype=np.float32)
     if len(seq) >= length:
         return seq[:length]

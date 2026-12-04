@@ -1,4 +1,4 @@
-"""Recorre data/raw, extrae poses con MediaPipe y guarda data/processed/features.csv.
+"""Recorre data/raw, saca los vectores de la persona con MediaPipe (heavy) y los guarda para la MLP.
 
 Estructura esperada:
   data/raw/<ejercicio>/<correcta | incorrecta_<tipo_error>>/<persona>_<n>.mp4
@@ -17,9 +17,10 @@ separar personas entre entrenamiento y prueba (evita que el modelo memorice a al
   python src/extract_features.py --workers 4             # 4 procesos en paralelo
   python src/extract_features.py --checkpoint ckpt/      # guarda cada video; si se corta, continúa
 
-Además del CSV (resumen por ventana, para los modelos clásicos) guarda
-data/processed/secuencias.npz con las ventanas cuadro por cuadro, que es la entrada de la CNN
-(ver train_cnn.py).
+Salidas:
+  data/processed/secuencias.npz   ventanas de 30 cuadros (2 s) con el vector de la persona en cada
+                                  cuadro: la entrada de la MLP (train_mlp.py)
+  data/processed/muestras.csv     una fila por ventana (ejercicio, clase, video): para contar muestras
 """
 import argparse
 import os
@@ -32,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from config import MIN_FRAMES, MIN_VISIBILITY, STRIDE_FRAMES, TARGET_FPS, WINDOW_FRAMES
-from features import EXERCISES, aggregate, frame_features, frame_vector, pad_window
+from features import EXERCISES, frame_features, frame_vector, pad_window
 import pose_utils
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv"}
@@ -87,7 +88,7 @@ def video_sequence(path, extractor, exercise):
     cap = cv2.VideoCapture(str(path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     step = max(1, round(fps / TARGET_FPS))
-    seq, vec, i = [], [], 0
+    vec, i = [], 0
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -97,11 +98,10 @@ def video_sequence(path, extractor, exercise):
             if lm is not None:
                 f, vis = frame_features(lm, exercise)
                 if vis >= MIN_VISIBILITY:
-                    seq.append(list(f.values()))
                     vec.append(frame_vector(lm, f, exercise))
         i += 1
     cap.release()
-    return np.array(seq), np.array(vec)
+    return np.array(vec)
 
 
 def windows(seq):
@@ -113,7 +113,7 @@ def windows(seq):
 
 
 def save_sequences(path, seqs):
-    """seqs: lista de (fila_del_csv, ventana (T, D)) → npz agrupado por ejercicio."""
+    """seqs: lista de (fila de muestras.csv, ventana (T, D)) → npz agrupado por ejercicio."""
     data = {}
     for ex in sorted({r["ejercicio"] for r, _ in seqs}):
         sel = [(r, w) for r, w in seqs if r["ejercicio"] == ex]
@@ -126,16 +126,15 @@ def save_sequences(path, seqs):
 
 def rows_for_video(job, extractor):
     ex, label, error, vid = job
-    seq, vec = video_sequence(vid, extractor, ex)
-    wins, vwins = windows(seq), windows(vec)
+    vec = video_sequence(vid, extractor, ex)
+    wins = windows(vec)
     rows, seqs = [], []
-    for k, (w, v) in enumerate(zip(wins, vwins)):
+    for k, v in enumerate(wins):
         row = dict(ejercicio=ex, label=label, tipo_error=error,
                    sujeto=vid.stem.split("_")[0], video=vid.name, ventana=k)
-        row.update(aggregate(w, ex))
         rows.append(row)
         seqs.append((row, v))
-    return f"{ex}/{vid.parent.name}/{vid.name}: {len(seq)} cuadros → {len(wins)} ventanas", rows, seqs
+    return f"{ex}/{vid.parent.name}/{vid.name}: {len(vec)} cuadros → {len(wins)} ventanas", rows, seqs
 
 
 # --- procesamiento en paralelo: cada proceso tiene su propio detector de MediaPipe ---
@@ -175,9 +174,9 @@ def _ckpt_save(ckpt, job, result):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", default="data/raw")
-    ap.add_argument("--out", default="data/processed/features.csv")
+    ap.add_argument("--out", default="data/processed/muestras.csv", help="CSV con una fila por ventana")
     ap.add_argument("--sequences", default=None,
-                    help="npz de secuencias para la CNN (por defecto: secuencias.npz junto al CSV)")
+                    help="npz con los vectores para la MLP (por defecto: secuencias.npz junto al CSV)")
     ap.add_argument("--exercise", choices=EXERCISES, default=None, help="procesar solo este ejercicio")
     ap.add_argument("--workers", type=int, default=1, help="procesos en paralelo (≈ núcleos del CPU)")
     ap.add_argument("--checkpoint", default=None,
@@ -239,9 +238,13 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(out, index=False)
     seq_path = Path(args.sequences) if args.sequences else out.with_name(
-        "secuencias.npz" if out.name == "features.csv" else out.stem + "_secuencias.npz")
+        "secuencias.npz" if out.name == "muestras.csv" else out.stem + "_secuencias.npz")
     save_sequences(seq_path, seqs)
-    print(f"Secuencias para la CNN: {seq_path}")
+    df = pd.DataFrame(rows)
+    print(f"Vectores para la MLP: {seq_path}")
+    print("\nMuestras (ventanas de 2 s) por ejercicio y clase:")
+    print(df.groupby(["ejercicio", "label"]).size().unstack(fill_value=0)
+          .rename(columns={0: "mal hecho", 1: "bien hecho"}).assign(total=lambda t: t.sum(axis=1)).to_string())
     sin = total - len({(r["ejercicio"], r["video"]) for r in rows})
     print(f"\nGuardado: {out} ({len(rows)} ventanas de {total - sin} videos; {sin} videos sin ventanas)")
 

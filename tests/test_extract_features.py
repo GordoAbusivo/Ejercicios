@@ -69,7 +69,7 @@ def test_estructura_del_drive_y_carpetas_ignoradas(tmp_path, fake_env, monkeypat
     _video(raw / "Plancha" / "incorrecta_cadera_alta" / "qevd7be5a9_001.mp4")
     _video(raw / "Plancha" / "quecholac_miguel" / "miguel_001.mp4")   # sin clasificar
     (raw / "Plancha" / "notas.txt").write_text("no es video")
-    out = tmp_path / "features.csv"
+    out = tmp_path / "muestras.csv"
 
     monkeypatch.setattr(sys, "argv", ["x", "--raw", str(raw), "--out", str(out)])
     ef.main()
@@ -80,8 +80,9 @@ def test_estructura_del_drive_y_carpetas_ignoradas(tmp_path, fake_env, monkeypat
     assert set(df.video) == {"qevd9b4a8f_001.mp4", "qevd7be5a9_001.mp4"}
     assert set(df.ejercicio) == {"plancha"}
     assert df.loc[df.label == 0, "tipo_error"].unique().tolist() == ["cadera_alta"]
-    assert df["angulo_cuerpo_mean"].min() > 179                 # plancha recta en 3D
-    assert abs(df["desv_cadera_mean"]).max() < 1e-6
+    X = np.load(tmp_path / "secuencias.npz")["plancha_X"]
+    assert X.shape[0] == len(df) and X.shape[2] == 3 + 36      # 3 ángulos + 12 articulaciones x 3
+    assert X[:, :, 0].min() > 179 and abs(X[:, :, 1]).max() < 1e-6   # plancha recta en 3D
 
 
 def test_filtro_por_ejercicio(tmp_path):

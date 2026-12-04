@@ -41,7 +41,7 @@ def test_webcam_demo_con_navegador_simulado(tmp_path, monkeypatch):
     monkeypatch.setattr(IPython.display, "display", lambda *a, **k: None)
 
     out = tmp_path / "demo.mp4"
-    colab_webcam.webcam_demo("plancha", model="ninguno", segundos=30, guardar=str(out))
+    colab_webcam.webcam_demo("plancha", model="no_existe.keras", errores="no_existe.keras", segundos=30, guardar=str(out))
     assert len(mostrados) >= 39                      # cada cuadro procesado vuelve al navegador
     assert colab_webcam._decode(mostrados[-1]).shape == (48, 64, 3)
     assert out.exists() and out.stat().st_size > 0

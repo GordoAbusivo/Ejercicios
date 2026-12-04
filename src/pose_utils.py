@@ -13,6 +13,8 @@ por eso se usa la API "Tasks". La interfaz pública es la misma de antes:
 y hacia abajo). Con ellas los ángulos casi no dependen de dónde está la cámara, así que
 sirven igual de frente (QEVD, webcam) que de perfil (ver features.py).
 
+Por defecto usa el modelo **heavy** de MediaPipe Pose (el más preciso; ver config.POSE_MODEL).
+
 Diferencias a tener en cuenta:
   * La primera vez se descarga el modelo (.task) a models/. Si no hay internet, bájalo a mano
     (el mensaje de error trae el link) y déjalo en models/.
@@ -33,6 +35,15 @@ MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
              "{name}/float16/latest/{name}.task")
 # model_complexity de la API vieja -> modelo equivalente
 MODEL_NAMES = {0: "pose_landmarker_lite", 1: "pose_landmarker_full", 2: "pose_landmarker_heavy"}
+MODEL_LEVEL = {"lite": 0, "full": 1, "heavy": 2}
+
+
+def _level(model):
+    """Acepta 'lite' / 'full' / 'heavy' o 0 / 1 / 2. None = el de config.POSE_MODEL."""
+    if model is None:
+        from config import POSE_MODEL
+        model = POSE_MODEL
+    return MODEL_LEVEL.get(model, model) if isinstance(model, str) else model
 
 NUM_LANDMARKS = 33
 FRAME_MS = 33  # paso de tiempo artificial entre cuadros (MediaPipe solo exige que crezca)
@@ -46,11 +57,12 @@ POSE_CONNECTIONS = [
 ]
 
 
-def ensure_model(model_complexity=1):
-    """Devuelve la ruta del modelo .task, descargándolo a models/ si no existe."""
-    name = MODEL_NAMES.get(model_complexity)
+def ensure_model(model=None):
+    """Devuelve la ruta del modelo .task (por defecto config.POSE_MODEL = heavy), descargándolo
+    a models/ si no existe."""
+    name = MODEL_NAMES.get(_level(model))
     if name is None:
-        raise ValueError(f"model_complexity debe ser 0, 1 o 2 (recibí {model_complexity!r})")
+        raise ValueError(f"modelo de pose debe ser lite/full/heavy o 0/1/2 (recibí {model!r})")
     path = MODELS_DIR / f"{name}.task"
     if path.exists():
         return path
@@ -107,8 +119,8 @@ def world_to_array(world, image=None):
 
 
 class PoseExtractor:
-    def __init__(self, model_complexity=1):
-        self.model_path = ensure_model(model_complexity)
+    def __init__(self, model=None):
+        self.model_path = ensure_model(model)
         self._landmarker = None
         self._ts = 0
         self.last_landmarks = None   # normalizados (0-1), del último cuadro con persona

@@ -16,15 +16,15 @@ Arquitectura (perceptrón multicapa):
   → Normalización → Flatten → Dense(256) → Dropout → Dense(128) → Dropout → Dense(64) → Softmax
   con regularización L2 en las capas densas.
 
-Lo que la hace funcionar (ver docs/RESULTADOS.md):
+Lo que la hace funcionar:
   - Pesos por clase: hay ~2-3 veces más ventanas "incorrecta" que "correcta"; sin compensarlo la
     MLP casi nunca dice "correcta".
   - Aumento de datos en entrenamiento: espejo izquierda↔derecha y giro del esqueleto (±15°).
   - Early stopping con un 15 % de clips apartados.
 
 Validación cruzada de 5 folds separando por clip; métrica F1 macro. Su fila se agrega a
-results/comparacion_<target>.csv. Guarda models/<ejercicio>_mlp[_angulos][_errores].keras (+ .json); en la tabla aparece como
-mlp_vectores / mlp_angulos (la MLP de scikit-learn de compare_models.py es 'mlp').
+results/resultados_<target>.csv. Guarda models/<ejercicio>_mlp[_angulos][_errores].keras (+ .json);
+en la tabla aparece como mlp_vectores / mlp_angulos.
 """
 import argparse
 import json
@@ -43,7 +43,17 @@ from sklearn.utils.class_weight import compute_class_weight
 
 from config import TARGET_FPS, WINDOW_FRAMES
 from features import EXERCISES, FEATURES, sequence_names
-from train_cnn import update_table
+
+
+def update_table(path, row):
+    """Agrega (o reemplaza) la fila de este modelo en results/resultados_<target>.csv."""
+    tabla = pd.read_csv(path) if path.exists() else pd.DataFrame()
+    if not tabla.empty:
+        tabla = tabla[~((tabla.ejercicio == row["ejercicio"]) & (tabla.modelo == row["modelo"]))]
+    tabla = pd.concat([tabla, pd.DataFrame([row])], ignore_index=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tabla.to_csv(path, index=False)
+    return tabla
 
 
 def load(npz, exercise, target, entrada):
@@ -159,7 +169,7 @@ def run_exercise(args, exercise):
                + pd.DataFrame(confusion_matrix(y, pred, labels=classes), index=classes,
                               columns=classes).to_string() + "\n")
     (out_res / f"{exercise}_{args.target}_{key}_reporte.txt").write_text(reporte, encoding="utf-8")
-    update_table(out_res / f"comparacion_{args.target}.csv", row)
+    update_table(out_res / f"resultados_{args.target}.csv", row)
 
     model, ep = fit(X, y_idx, groups, len(classes), n_feats, con_vectores, args.epochs)
     out_m = Path(args.out_models)

@@ -30,7 +30,7 @@ La carpeta del Drive del equipo ya tiene esta estructura. Descárgala completa (
 ## Reglas
 
 - La carpeta de clase decide la etiqueta: `correcta` = buena forma; `incorrecta_<error>` = mala forma, y lo que va
-  después de `incorrecta_` queda como `tipo_error` en el CSV.
+  después de `incorrecta_` queda como `tipo_error` (lo usa la MLP de errores).
 - Cualquier otra carpeta (p. ej. una carpeta personal con videos sin clasificar) **se ignora** con un aviso.
   Para que cuente un video propio, muévelo a la carpeta de su clase.
 - El prefijo del nombre (`ana` en `ana_001.mp4`) identifica a la persona. Se usa para que el modelo se evalúe
