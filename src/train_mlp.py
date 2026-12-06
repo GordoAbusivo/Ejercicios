@@ -67,9 +67,15 @@ def load(npz, exercise, target, entrada):
         X = X[:, :, :len(FEATURES[exercise])]
     label = d[f"{exercise}_label"].astype(int)
     err = d[f"{exercise}_tipo_error"].astype(str)
-    y = (np.where(label == 1, "correcta", "incorrecta") if target == "label"
-         else np.where((label == 1) | (err == ""), "correcta", err))
-    return X, y.astype(str), d[f"{exercise}_sujeto"].astype(str), d[f"{exercise}_video"].astype(str)
+    sujeto, video = d[f"{exercise}_sujeto"].astype(str), d[f"{exercise}_video"].astype(str)
+    if target == "label":
+        y = np.where(label == 1, "correcta", "incorrecta")
+    else:
+        # mal hechos sin tipo (carpeta `incorrecta/`, p. ej. Mendeley) no sirven para saber qué error es
+        keep = (label == 1) | (err != "")
+        X, label, err, sujeto, video = X[keep], label[keep], err[keep], sujeto[keep], video[keep]
+        y = np.where(label == 1, "correcta", err)
+    return X, y.astype(str), sujeto, video
 
 
 def build_model(X_train, n_feats, n_classes, con_vectores, l2=1e-4, dropout=0.3):

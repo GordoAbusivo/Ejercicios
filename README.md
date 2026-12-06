@@ -46,6 +46,7 @@ cámara fija de lado → MediaPipe Pose heavy → vector de la persona en cada c
 │   ├── config.py            # parámetros compartidos (modelo de pose heavy, fps, tamaño de ventana)
 │   ├── pose_utils.py        # MediaPipe Pose (API Tasks), modelo heavy por defecto
 │   ├── grabar.py            # grabar el dataset propio con la cámara (y contar muestras)
+│   ├── filtrar_vista.py     # quedarse solo con los videos de lado de un dataset externo (Mendeley)
 │   ├── features.py          # vector de la persona: ángulos + coordenadas 3D
 │   ├── extract_features.py  # videos → data/processed/secuencias.npz
 │   ├── mlp_layers.py        # normalización del esqueleto (posición, orientación, tamaño) y aumento de datos

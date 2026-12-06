@@ -143,3 +143,18 @@ def test_valida_por_persona_con_dataset_propio(tmp_path):
                        capture_output=True, text=True, cwd=ROOT)
     assert r.returncode == 0, r.stderr[-2000:]
     assert "separando por persona (5 personas distintas)" in r.stdout and "fold 5/5" in r.stdout
+
+
+def test_mal_hechos_sin_tipo_solo_cuentan_para_bien_mal(tmp_path):
+    """Videos de `incorrecta/` (sin tipo de error, p. ej. Mendeley) no deben volverse 'correcta'."""
+    from train_mlp import load
+    X = np.zeros((4, 30, 51), dtype="float32")
+    p = tmp_path / "s.npz"
+    np.savez_compressed(p, plancha_X=X, plancha_label=np.array([1, 0, 0, 0]),
+                        plancha_tipo_error=np.array(["", "cadera_alta", "", ""]),
+                        plancha_sujeto=np.array(["a", "a", "ext01", "ext02"]),
+                        plancha_video=np.array(["a_1", "a_2", "ext01_1", "ext02_1"]))
+    _, y, suj, _ = load(p, "plancha", "label", "vectores")
+    assert list(y) == ["correcta", "incorrecta", "incorrecta", "incorrecta"]
+    Xe, y, suj, _ = load(p, "plancha", "tipo_error", "vectores")
+    assert list(y) == ["correcta", "cadera_alta"] and list(suj) == ["a", "a"] and len(Xe) == 2
