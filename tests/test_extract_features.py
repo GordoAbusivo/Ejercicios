@@ -77,7 +77,7 @@ def test_estructura_del_drive_y_carpetas_ignoradas(tmp_path, fake_env, monkeypat
     salida = capsys.readouterr().out
     assert "ignorada" in salida and "quecholac_miguel" in salida
     df = pd.read_csv(out)
-    assert set(df.video) == {"qevd9b4a8f_001.mp4", "qevd7be5a9_001.mp4"}
+    assert set(df.video) == {"correcta/qevd9b4a8f_001.mp4", "incorrecta_cadera_alta/qevd7be5a9_001.mp4"}
     assert set(df.ejercicio) == {"plancha"}
     assert df.loc[df.label == 0, "tipo_error"].unique().tolist() == ["cadera_alta"]
     X = np.load(tmp_path / "secuencias.npz")["plancha_X"]
@@ -127,3 +127,12 @@ def test_checkpoint_continua_si_se_corta(tmp_path, fake_env, monkeypatch, capsys
     llamadas.clear()
     ef.main()
     assert llamadas == [] and pd.read_csv(out).video.nunique() == 6
+
+
+def test_mismo_nombre_en_dos_clases_son_videos_distintos(tmp_path, monkeypatch):
+    import extract_features as ef
+    raw = tmp_path / "raw"
+    _video(raw / "plancha" / "correcta" / "miguel_1.mp4")
+    _video(raw / "plancha" / "incorrecta_cadera_alta" / "miguel_1.mp4")
+    jobs, _ = ef.find_videos(raw)
+    assert len(jobs) == 2

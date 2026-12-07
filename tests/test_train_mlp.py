@@ -158,3 +158,14 @@ def test_mal_hechos_sin_tipo_solo_cuentan_para_bien_mal(tmp_path):
     assert list(y) == ["correcta", "incorrecta", "incorrecta", "incorrecta"]
     Xe, y, suj, _ = load(p, "plancha", "tipo_error", "vectores")
     assert list(y) == ["correcta", "cadera_alta"] and list(suj) == ["a", "a"] and len(Xe) == 2
+
+
+def test_con_dos_personas_el_modelo_final_aprende_de_las_dos():
+    """Con 1-2 personas el early stopping usa el final de cada video, no una persona completa."""
+    from train_mlp import final_de_cada_video
+    videos = np.array(["correcta/m_1.mp4"] * 20 + ["incorrecta_x/m_1.mp4"] * 20 + ["correcta/a_1.mp4"] * 20)
+    tr, va = final_de_cada_video(videos)
+    for v in np.unique(videos):
+        idx = np.flatnonzero(videos == v)
+        assert np.isin(idx, tr).sum() == 16 and np.isin(idx, va).sum() == 3   # 15 % al final, 1 de separación
+    assert not set(tr) & set(va)

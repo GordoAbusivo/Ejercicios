@@ -131,7 +131,7 @@ def rows_for_video(job, extractor):
     rows, seqs = [], []
     for k, v in enumerate(wins):
         row = dict(ejercicio=ex, label=label, tipo_error=error,
-                   sujeto=vid.stem.split("_")[0], video=vid.name, ventana=k)
+                   sujeto=vid.stem.split("_")[0], video=f"{vid.parent.name}/{vid.name}", ventana=k)
         rows.append(row)
         seqs.append((row, v))
     return f"{ex}/{vid.parent.name}/{vid.name}: {len(vec)} cuadros → {len(wins)} ventanas", rows, seqs
