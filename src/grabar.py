@@ -48,13 +48,15 @@ def muestras_de_video(path):
 
 def conteo(raw="data/raw", exercise=None):
     """{ejercicio: {clase: (videos, muestras)}} contando los videos que ya hay."""
-    out = {}
-    for ex in [exercise] if exercise else EXERCISES:
-        out[ex] = {}
-        for clase in CLASES[ex]:
-            d = Path(raw) / ex / clase
-            vids = sorted(d.glob("*.mp4")) if d.exists() else []
-            out[ex][clase] = (len(vids), sum(muestras_de_video(v) for v in vids))
+    from extract_features import find_videos   # mismas reglas que la extracción (sin extensión, repetidos)
+    out = {ex: {c: (0, 0) for c in CLASES[ex]} for ex in ([exercise] if exercise else EXERCISES)}
+    jobs, _ = find_videos(raw, exercise)
+    for ex, label, err, vid in jobs:
+        if ex not in out:
+            continue
+        clase = "correcta" if label == 1 else ("incorrecta_" + err if err else "incorrecta")
+        n, m = out[ex].get(clase, (0, 0))
+        out[ex][clase] = (n + 1, m + muestras_de_video(vid))
     return out
 
 

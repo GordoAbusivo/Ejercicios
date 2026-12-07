@@ -31,10 +31,12 @@ def test_etiquetas():
 
 
 def _video(path, frames=40):
+    """Video de prueba; el color depende del nombre para que dos videos no sean idénticos."""
     path.parent.mkdir(parents=True, exist_ok=True)
     w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (64, 48))
-    for _ in range(frames):
-        w.write(np.zeros((48, 64, 3), np.uint8))
+    tono = sum(map(ord, str(path))) % 200
+    for i in range(frames):
+        w.write(np.full((48, 64, 3), (tono + i) % 256, np.uint8))
     w.release()
 
 
@@ -136,3 +138,17 @@ def test_mismo_nombre_en_dos_clases_son_videos_distintos(tmp_path, monkeypatch):
     _video(raw / "plancha" / "incorrecta_cadera_alta" / "miguel_1.mp4")
     jobs, _ = ef.find_videos(raw)
     assert len(jobs) == 2
+
+
+def test_videos_sin_extension_y_repetidos(tmp_path):
+    import shutil
+    import extract_features as ef
+    raw = tmp_path / "raw"
+    _video(raw / "lagartija" / "correcta" / "dardi_001.mp4")
+    shutil.copy(raw / "lagartija" / "correcta" / "dardi_001.mp4", raw / "lagartija" / "correcta" / "dardi_002.mp4")
+    _video(raw / "lagartija" / "correcta" / "tmp.mp4", frames=25)
+    (raw / "lagartija" / "correcta" / "tmp.mp4").rename(raw / "lagartija" / "correcta" / "David")
+    jobs, avisos = ef.find_videos(raw)
+    assert sorted(j[3].name for j in jobs) == ["David", "dardi_001.mp4"]
+    assert any("repetido" in a for a in avisos)
+    assert ef.sujeto_de(raw / "x" / "David") == "david"

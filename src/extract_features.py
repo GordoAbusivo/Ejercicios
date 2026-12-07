@@ -77,10 +77,37 @@ def find_videos(raw, only=None):
             if lab is None:
                 avisos.append(f"Carpeta ignorada (no es 'correcta' ni 'incorrecta_*'): {label_dir}")
                 continue
+            vistos = {}   # repetidos dentro de la misma carpeta (el mismo video subido 2-3 veces)
             for vid in sorted(label_dir.iterdir()):
-                if vid.suffix.lower() in VIDEO_EXT:
-                    jobs.append((ex, lab[0], lab[1], vid))
+                # Drive a veces guarda los videos sin extensión ("David", "miguel_1")
+                es_video = vid.suffix.lower() in VIDEO_EXT or (vid.suffix == "" and not vid.name.startswith("."))
+                if not vid.is_file() or not es_video:
+                    continue
+                huella = _huella(vid)
+                if huella in vistos:
+                    avisos.append(f"Video repetido (idéntico a {vistos[huella]}), se omite: {vid}")
+                    continue
+                vistos[huella] = vid
+                jobs.append((ex, lab[0], lab[1], vid))
     return jobs, avisos
+
+
+def _huella(path, n=1 << 20):
+    """Tamaño + hash del primer y último MB: detecta el mismo video subido varias veces."""
+    import hashlib
+    size = path.stat().st_size
+    h = hashlib.md5(str(size).encode())
+    with open(path, "rb") as f:
+        h.update(f.read(n))
+        if size > n:
+            f.seek(max(n, size - n))
+            h.update(f.read(n))
+    return h.hexdigest()
+
+
+def sujeto_de(path):
+    """Persona = lo que va antes del primer '_' en el nombre ("miguel_1.mp4" -> "miguel"), en minúsculas."""
+    return Path(path).stem.split("_")[0].strip().lower()
 
 
 def video_sequence(path, extractor, exercise):
@@ -131,7 +158,7 @@ def rows_for_video(job, extractor):
     rows, seqs = [], []
     for k, v in enumerate(wins):
         row = dict(ejercicio=ex, label=label, tipo_error=error,
-                   sujeto=vid.stem.split("_")[0], video=f"{vid.parent.name}/{vid.name}", ventana=k)
+                   sujeto=sujeto_de(vid), video=f"{vid.parent.name}/{vid.name}", ventana=k)
         rows.append(row)
         seqs.append((row, v))
     return f"{ex}/{vid.parent.name}/{vid.name}: {len(vec)} cuadros → {len(wins)} ventanas", rows, seqs
