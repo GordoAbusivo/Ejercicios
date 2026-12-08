@@ -54,6 +54,7 @@ cámara fija de lado → MediaPipe Pose heavy → vector de la persona en cada c
 │   ├── predict_realtime.py  # demo con la cámara o con un video
 │   └── colab_webcam.py      # demo con la cámara dentro de Google Colab
 ├── notebooks/entrenar_colab.ipynb   # todo el proceso en Google Colab con los videos del Drive
+├── notebooks/camara_colab.ipynb     # solo la cámara en tiempo real con los modelos guardados en el Drive
 ├── tests/                   # pytest (MediaPipe simulado)
 ├── docs/                    # DATASETS.md, TAREAS.md, RESULTADOS.md
 ├── data/                    # videos (NO se suben; ver data/README.md)
@@ -109,7 +110,8 @@ python src/predict_realtime.py --exercise sentadilla --source video.mp4
 ```
 
 **Todo en Google Colab:** [`notebooks/entrenar_colab.ipynb`](notebooks/entrenar_colab.ipynb) lee los videos del Drive,
-saca los vectores, entrena la MLP y abre la cámara en el navegador.
+saca los vectores, entrena la MLP, guarda los modelos en el Drive y abre la cámara en el navegador.
+**Solo la cámara** (sin volver a entrenar): [`notebooks/camara_colab.ipynb`](notebooks/camara_colab.ipynb).
 
 ## Datos
 
