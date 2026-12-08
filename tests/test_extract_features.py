@@ -155,3 +155,9 @@ def test_videos_sin_extension_y_repetidos(tmp_path):
     assert sorted(j[3].name for j in jobs) == ["David", "dardi_001.mp4"]
     assert any("repetido" in a for a in avisos)
     assert ef.sujeto_de(raw / "x" / "David") == "david"
+
+
+def test_nombre_de_la_persona():
+    for nombre, persona in (("miguel_1.mp4", "miguel"), ("jose2", "jose"), ("emi (1)", "emi"), ("David", "david"),
+                            ("dardi_001.mp4", "dardi"), ("emi", "emi"), ("123.mp4", "123")):
+        assert ef.sujeto_de(Path(nombre)) == persona, nombre

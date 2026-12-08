@@ -106,8 +106,11 @@ def _huella(path, n=1 << 20):
 
 
 def sujeto_de(path):
-    """Persona = lo que va antes del primer '_' en el nombre ("miguel_1.mp4" -> "miguel"), en minúsculas."""
-    return Path(path).stem.split("_")[0].strip().lower()
+    """Persona = lo que va antes del primer '_' en el nombre, en minúsculas y sin números ni "(1)" al final:
+    "miguel_1.mp4" -> "miguel", "jose2" -> "jose", "emi (1)" (copia de Drive) -> "emi"."""
+    import re
+    nombre = Path(path).stem.split("_")[0].strip().lower()
+    return re.sub(r"[\s\d()]+$", "", nombre) or nombre
 
 
 def video_sequence(path, extractor, exercise):
