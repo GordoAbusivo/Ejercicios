@@ -44,13 +44,25 @@ async function ejStart(ancho) {
 
   _ej.video = document.createElement('video');
   _ej.video.setAttribute('playsinline', '');
-  _ej.stream = await navigator.mediaDevices.getUserMedia(
-      {video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}}});
+  _ej.video.muted = true;
+  // el video tiene que estar en la página (aunque casi invisible): algunos navegadores no pintan
+  // los cuadros de un <video> que no está en el documento y el canvas sale NEGRO
+  _ej.video.style.cssText = 'width:1px;height:1px;opacity:0.01;position:absolute';
+  _ej.div.appendChild(_ej.video);
+  try {
+    _ej.stream = await navigator.mediaDevices.getUserMedia(
+        {video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}}});
+  } catch (e) {
+    _ej.info.textContent = 'No se pudo abrir la cámara: ' + e.name + ' (permiso del navegador, otra app usándola o no hay cámara)';
+    throw e;
+  }
   _ej.video.srcObject = _ej.stream;
   await _ej.video.play();
+  // esperar a que lleguen cuadros de verdad (si no, los primeros salen negros o de 0x0)
+  for (let i = 0; i < 100 && (_ej.video.readyState < 2 || !_ej.video.videoWidth); i++) {
+    await new Promise(r => setTimeout(r, 50));
+  }
   _ej.canvas = document.createElement('canvas');
-  _ej.canvas.width = _ej.video.videoWidth;
-  _ej.canvas.height = _ej.video.videoHeight;
   _ej.info.textContent = '';
 }
 
@@ -63,7 +75,10 @@ async function ejFrame(imgData, ancho, calidad) {
   if (!_ej.stream) { await ejStart(ancho); }
   if (imgData) { _ej.img.src = imgData; }
   if (_ej.shutdown) { ejStop('Demo detenida.'); return ''; }
-  _ej.canvas.getContext('2d').drawImage(_ej.video, 0, 0);
+  const w = _ej.video.videoWidth, h = _ej.video.videoHeight;
+  if (!w || !h) { return 'esperando'; }
+  if (_ej.canvas.width !== w || _ej.canvas.height !== h) { _ej.canvas.width = w; _ej.canvas.height = h; }
+  _ej.canvas.getContext('2d').drawImage(_ej.video, 0, 0, w, h);
   return _ej.canvas.toDataURL('image/jpeg', calidad);
 }
 """
@@ -96,16 +111,25 @@ def webcam_demo(exercise, model=None, errores=None, segundos=120, ancho=640, esp
     demo = Demo(exercise, model, errores, step=1)
     print("Modelo:", demo.model_name, "| errores:", "sí" if demo.errores else "no")
 
-    prev, writer, n, t0 = "", None, 0, time.time()
+    prev, writer, n, t0, negros = "", None, 0, time.time(), 0
     t_last = t0
     try:
         while time.time() - t0 < segundos:
             data = eval_js(f'ejFrame("{prev}", {int(ancho)}, {calidad})')
             if not data:
                 break
+            if data == "esperando":          # la cámara todavía no manda cuadros
+                time.sleep(0.1)
+                continue
             frame = _decode(data)
             if frame is None:
                 continue
+            negros = negros + 1 if frame.max() < 15 else 0
+            if negros == 30:
+                print("⚠️  La cámara está mandando imagen NEGRA. Revisa: la tapa o el botón de privacidad de la "
+                      "cámara, que ninguna otra app (Zoom, Teams, OBS, la app de Cámara) la esté usando, que el "
+                      "navegador tenga permiso (candado de la barra de direcciones) y, si tienes varias cámaras, "
+                      "cuál eligió el navegador. Prueba también en Chrome.")
             if espejo:
                 frame = cv2.flip(frame, 1)
             frame = demo.process(frame)
