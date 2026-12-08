@@ -71,10 +71,11 @@ def load(npz, exercise, target, entrada):
     if target == "label":
         y = np.where(label == 1, "correcta", "incorrecta")
     else:
-        # mal hechos sin tipo (carpeta `incorrecta/`, p. ej. Mendeley) no sirven para saber qué error es
-        keep = (label == 1) | (err != "")
-        X, label, err, sujeto, video = X[keep], label[keep], err[keep], sujeto[keep], video[keep]
-        y = np.where(label == 1, "correcta", err)
+        # la segunda MLP aprende SOLO entre los errores (se usa cuando la primera dijo "mal hecho");
+        # los mal hechos sin tipo (carpeta `incorrecta/`, p. ej. Mendeley) no sirven para esto
+        keep = (label == 0) & (err != "")
+        X, err, sujeto, video = X[keep], err[keep], sujeto[keep], video[keep]
+        y = err
     return X, y.astype(str), sujeto, video
 
 
@@ -156,7 +157,7 @@ def fit(X, y_idx, groups, n_classes, n_feats, con_vectores, epochs, seed=42, vid
     stop = keras.callbacks.EarlyStopping(monitor="val_loss", patience=12, restore_best_weights=True)
     hist = model.fit(Xtr, ytr, validation_data=(X[va], y_idx[va]), epochs=epochs, batch_size=64,
                      class_weight=dict(zip(present.tolist(), w)), callbacks=[stop], verbose=0)
-    return model, len(hist.history["loss"])
+    return model, len(hist.history["loss"]), {k: [float(v) for v in vs] for k, vs in hist.history.items()}
 
 
 def run_exercise(args, exercise):
@@ -191,16 +192,23 @@ def run_exercise(args, exercise):
     print(f"    validación cruzada separando por {por} ({n_grupos} {por}s distint{"a" if por == "persona" else "o"}s)")
     splits = list(GroupKFold(n_splits=min(args.folds, n_grupos)).split(X, y_idx, groups))
     pred = np.empty(len(X), dtype=object)
+    f1_folds = []
     for k, (tr, te) in enumerate(splits, 1):
-        model, ep = fit(X[tr], y_idx[tr], groups[tr], len(classes), n_feats, con_vectores, args.epochs,
+        model, ep, _ = fit(X[tr], y_idx[tr], groups[tr], len(classes), n_feats, con_vectores, args.epochs,
                         videos=videos[tr], coords=coords)
         pred[te] = np.array(classes)[model.predict(X[te], verbose=0).argmax(1)]
-        print(f"    fold {k}/{len(splits)}: {ep} épocas, acc={np.mean(pred[te] == y[te]):.3f}")
+        f1_folds.append(f1_score(y[te], pred[te].astype(str), average="macro", labels=classes, zero_division=0))
+        quien = ", ".join(sorted(np.unique(groups[te])))
+        print(f"    fold {k}/{len(splits)} (prueba: {quien}): {ep} épocas, "
+              f"acc={np.mean(pred[te] == y[te]):.3f}  F1={f1_folds[-1]:.3f}")
     pred = pred.astype(str)
     secs = time.time() - t0
     row = dict(ejercicio=exercise, target=args.target, modelo=key, nombre=nombre,
                f1_macro=f1_score(y, pred, average="macro"), balanced_acc=balanced_accuracy_score(y, pred),
-               accuracy=accuracy_score(y, pred), segundos=secs)
+               accuracy=accuracy_score(y, pred), segundos=secs,
+               f1_media_folds=float(np.mean(f1_folds)), f1_std_folds=float(np.std(f1_folds)),
+               f1_folds=";".join(f"{f:.4f}" for f in f1_folds), n_personas=n_grupos, n_videos=len(np.unique(videos)))
+    print(f"    F1 por fold: media {row['f1_media_folds']:.3f} ± {row['f1_std_folds']:.3f}")
     print(f"    {nombre:26s} F1={row['f1_macro']:.3f}  bal_acc={row['balanced_acc']:.3f}  "
           f"acc={row['accuracy']:.3f}  ({secs:.0f}s)")
 
@@ -213,10 +221,16 @@ def run_exercise(args, exercise):
                + pd.DataFrame(confusion_matrix(y, pred, labels=classes), index=classes,
                               columns=classes).to_string() + "\n")
     (out_res / f"{exercise}_{args.target}_{key}_reporte.txt").write_text(reporte, encoding="utf-8")
+    pd.DataFrame(confusion_matrix(y, pred, labels=classes), index=classes, columns=classes).to_csv(
+        out_res / f"{exercise}_{args.target}_{key}_confusion.csv")
+    por_clase = classification_report(y, pred, labels=classes, zero_division=0, output_dict=True)
+    pd.DataFrame({c: por_clase[c] for c in classes}).T.to_csv(out_res / f"{exercise}_{args.target}_{key}_por_clase.csv")
     update_table(out_res / f"resultados_{args.target}.csv", row)
 
-    model, ep = fit(X, y_idx, groups, len(classes), n_feats, con_vectores, args.epochs, videos=videos,
-                    coords=coords)
+    model, ep, historia = fit(X, y_idx, groups, len(classes), n_feats, con_vectores, args.epochs, videos=videos,
+                              coords=coords)
+    historia["epoca_final"] = ep
+    (out_res / f"{exercise}_{args.target}_{key}_historia.json").write_text(json.dumps(historia), encoding="utf-8")
     out_m = Path(args.out_models)
     out_m.mkdir(parents=True, exist_ok=True)
     base = out_m / f"{exercise}_{archivo}{'' if args.target == 'label' else '_errores'}"

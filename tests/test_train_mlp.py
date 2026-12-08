@@ -61,7 +61,7 @@ def test_mlp_angulos_y_errores(tmp_path):
     assert json.loads((tmp_path / "m" / "plancha_mlp_angulos.json").read_text())["inputs"] == FEATURES["plancha"]
     _run(tmp_path, "--target", "tipo_error", "--epochs", "10")
     assert json.loads((tmp_path / "m" / "plancha_mlp_errores.json").read_text())["classes"] == \
-        ["cadera_alta", "cadera_caida", "correcta"]
+        ["cadera_alta", "cadera_caida"]          # solo los errores
 
 
 def _vector(h=0.1, grados=0.0, escala=1.0):
@@ -157,7 +157,7 @@ def test_mal_hechos_sin_tipo_solo_cuentan_para_bien_mal(tmp_path):
     _, y, suj, _ = load(p, "plancha", "label", "vectores")
     assert list(y) == ["correcta", "incorrecta", "incorrecta", "incorrecta"]
     Xe, y, suj, _ = load(p, "plancha", "tipo_error", "vectores")
-    assert list(y) == ["correcta", "cadera_alta"] and list(suj) == ["a", "a"] and len(Xe) == 2
+    assert list(y) == ["cadera_alta"] and list(suj) == ["a"] and len(Xe) == 1   # solo errores con tipo
 
 
 def test_con_dos_personas_el_modelo_final_aprende_de_las_dos():
