@@ -121,11 +121,13 @@ def test_demo_con_la_mlp(tmp_path, monkeypatch, capsys):
     demo = pr.Demo("plancha", str(tmp_path / "m" / "plancha_mlp.keras"), step=1)
     import cv2
     cap = cv2.VideoCapture(str(vid))
+    n = 0
     while True:
         ok, fr = cap.read()
         if not ok:
             break
-        demo.process(fr)
+        demo.process(fr, n / 30)
+        n += 1
     assert len(demo.probs) > 0 and 0 <= demo.probs[-1] <= 1
     assert "MLP" in demo.model_name
 
@@ -177,3 +179,38 @@ def test_espejo_2d_no_niega_x():
     e = espejo(X, 3, negar_x=False)
     c, ce = X[..., 3:39].reshape(2, 30, 12, 3), e[..., 3:39].reshape(2, 30, 12, 3)
     assert np.allclose(ce[..., 0, :], c[..., 1, :]) and np.allclose(ce[..., 1, :], c[..., 0, :])
+
+
+def test_ventana_por_tiempo_igual_a_15fps():
+    """Con la cámara lenta (2 fps) o rápida (30 fps), la ventana cubre los mismos 2 s y se parece a la de 15 fps."""
+    from predict_realtime import ventana_por_tiempo
+    from config import WINDOW_FRAMES, TARGET_FPS
+    f = lambda t: np.stack([np.sin(2 * np.pi * 0.5 * t), t], axis=1)     # una "lagartija" cada 2 s
+    t15 = np.arange(0, 4, 1 / TARGET_FPS)
+    ideal = f(t15)[-WINDOW_FRAMES:]
+    for fps in (2, 5, 30):
+        t = np.arange(0, 4 + 1e-9, 1 / fps)
+        w = ventana_por_tiempo(t, f(t), t15[-1])
+        assert w.shape == (WINDOW_FRAMES, 2)
+        assert np.allclose(w[:, 1], ideal[:, 1], atol=1e-5)                 # mismos instantes
+        assert np.abs(w[:, 0] - ideal[:, 0]).max() < (0.35 if fps == 2 else 0.1)
+
+
+def test_demo_lenta_avisa_y_usa_2_segundos(tmp_path, monkeypatch):
+    import predict_realtime as pr
+    import pose_utils
+    from test_extract_features import FakeLandmarker
+    _run(tmp_path, "--epochs", "3")
+    monkeypatch.setattr(pose_utils, "ensure_model", lambda c=1: Path("falso.task"))
+    monkeypatch.setattr(pose_utils, "_create_landmarker", lambda p: FakeLandmarker())
+    monkeypatch.setattr(pr, "PoseExtractor", pose_utils.PoseExtractor)
+    demo = pr.Demo("plancha", str(tmp_path / "m" / "plancha_mlp.keras"))
+    fr = np.zeros((48, 64, 3), np.uint8)
+    for k in range(4):                         # 2 fps: a los 1.5 s todavía no hay resultado
+        demo.process(fr.copy(), k * 0.5)
+    assert len(demo.probs) == 0
+    demo.process(fr.copy(), 2.0)               # ya hay 2 s -> primera predicción (con solo 5 cuadros)
+    assert len(demo.probs) == 1
+    for k in range(5, 10):
+        demo.process(fr.copy(), k * 0.5)
+    assert demo.fps < pr.FPS_MINIMO
