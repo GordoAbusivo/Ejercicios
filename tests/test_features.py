@@ -156,3 +156,23 @@ def test_sentadilla_igual_de_frente_que_de_perfil(grados):
 def test_ejercicio_desconocido():
     with pytest.raises(ValueError):
         frame_features(_plancha(), "burpee")
+
+
+def test_puntos_lado_2d():
+    """2D de lado: misma postura mirando a la izquierda o a la derecha, cerca o lejos -> mismos puntos."""
+    from features import puntos_lado
+    base = _plancha(+0.1)
+    img = base.copy()
+    img[:, :2] = 300 + 200 * base[:, :2]          # en píxeles
+    img[0, 0] = img[7, 0] + 30                    # nariz delante de las orejas (mira a +x)
+    img[8, 0] = img[7, 0]
+    a = puntos_lado(img)
+    lejos = img.copy(); lejos[:, :2] = 100 + 0.5 * (img[:, :2] - 300)   # más lejos de la cámara
+    izq = img.copy(); izq[:, 0] = 600 - img[:, 0]                       # grabado mirando a la izquierda
+    for otro in (lejos, izq):
+        assert np.allclose(puntos_lado(otro)[:, :2], a[:, :2], atol=1e-6)
+    assert np.all(a[:, 2] == 0)
+    assert abs(np.linalg.norm((a[11, :2] + a[12, :2]) / 2) - 1) < 1e-6   # torso = 1
+    f2, _ = frame_features(a, "plancha")
+    f3, _ = frame_features(base, "plancha")
+    assert abs(f2["desv_cadera"] - f3["desv_cadera"]) < 1e-6 and f2["desv_cadera"] > 0   # cadera alta

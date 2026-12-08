@@ -52,6 +52,6 @@ Que cada quien trabaje en su propia rama y abra Pull Request; el integrador revi
 ## 5. Reporte
 - [ ] Introducción, metodología (cámara de lado → MediaPipe heavy → vector de la persona → ventana de 2 s → MLP),
       dataset (cómo se grabó, cuántas muestras), experimentos, resultados, conclusiones.
-- [ ] Explicar el vector de la persona (ángulos + coordenadas 3D + visibilidad) y la arquitectura de la MLP.
+- [ ] Explicar el vector de la persona (ángulos + posición 2D de 12 articulaciones + visibilidad) y la arquitectura de la MLP.
 - [ ] Explicar por qué F1 macro, pesos por clase y validación separando por persona.
 - [ ] Limitaciones (ver `docs/RESULTADOS.md`). Presentación al final.

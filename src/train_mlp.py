@@ -78,7 +78,7 @@ def load(npz, exercise, target, entrada):
     return X, y.astype(str), sujeto, video
 
 
-def build_model(X_train, n_feats, n_classes, con_vectores, l2=1e-4, dropout=0.3):
+def build_model(X_train, n_feats, n_classes, con_vectores, l2=1e-4, dropout=0.3, coords="3d"):
     import keras
     from keras import layers
     from mlp_layers import NormalizaCuerpo
@@ -86,7 +86,7 @@ def build_model(X_train, n_feats, n_classes, con_vectores, l2=1e-4, dropout=0.3)
     inp = layers.Input(shape=X_train.shape[1:])
     x = inp
     if con_vectores:
-        cuerpo = NormalizaCuerpo(n_feats)
+        cuerpo = NormalizaCuerpo(n_feats, orientar=(coords == "3d"))   # en 2D ya viene orientado
         x = cuerpo(x)
         ref = np.asarray(cuerpo(X_train))
     else:
@@ -106,13 +106,14 @@ def build_model(X_train, n_feats, n_classes, con_vectores, l2=1e-4, dropout=0.3)
     return model
 
 
-def aumentar(X, y, n_feats, con_vectores, rng):
+def aumentar(X, y, n_feats, con_vectores, rng, coords="3d"):
     """Original + espejo + ruido (solo si hay coordenadas). No hace falta girar: la capa
     NormalizaCuerpo ya pone el esqueleto en una orientación fija."""
     if not con_vectores:
         return X, y
     from mlp_layers import espejo, ruido
-    Xa = np.concatenate([X, espejo(X, n_feats), ruido(X, n_feats, 0.01, rng)])
+    sigma = 0.01 if coords == "3d" else 0.02   # 3D en metros (torso ≈ 0.5 m); 2D en largos de torso
+    Xa = np.concatenate([X, espejo(X, n_feats, negar_x=(coords == "3d")), ruido(X, n_feats, sigma, rng)])
     return Xa, np.concatenate([y, y, y])
 
 
@@ -132,7 +133,7 @@ def final_de_cada_video(videos, frac=0.15):
     return (tr, va) if len(va) else (tr, tr)
 
 
-def fit(X, y_idx, groups, n_classes, n_feats, con_vectores, epochs, seed=42, videos=None):
+def fit(X, y_idx, groups, n_classes, n_feats, con_vectores, epochs, seed=42, videos=None, coords="3d"):
     import keras
 
     keras.utils.set_random_seed(seed)
@@ -148,10 +149,10 @@ def fit(X, y_idx, groups, n_classes, n_feats, con_vectores, epochs, seed=42, vid
         tr, va = final_de_cada_video(np.asarray(videos))
     else:
         tr, va = np.arange(len(X)), np.arange(len(X))
-    Xtr, ytr = aumentar(X[tr], y_idx[tr], n_feats, con_vectores, rng)
+    Xtr, ytr = aumentar(X[tr], y_idx[tr], n_feats, con_vectores, rng, coords)
     present = np.unique(ytr)
     w = compute_class_weight("balanced", classes=present, y=ytr)
-    model = build_model(Xtr, n_feats, n_classes, con_vectores)
+    model = build_model(Xtr, n_feats, n_classes, con_vectores, coords=coords)
     stop = keras.callbacks.EarlyStopping(monitor="val_loss", patience=12, restore_best_weights=True)
     hist = model.fit(Xtr, ytr, validation_data=(X[va], y_idx[va]), epochs=epochs, batch_size=64,
                      class_weight=dict(zip(present.tolist(), w)), callbacks=[stop], verbose=0)
@@ -164,6 +165,9 @@ def run_exercise(args, exercise):
         print(f"\n### {exercise}: no hay secuencias en {args.npz}, se omite")
         return
     X, y, groups, videos = data
+    with np.load(args.npz, allow_pickle=False) as d:
+        coords = str(d["coords"]) if "coords" in d.files else "3d"   # npz viejos eran 3D
+    print(f"\n(puntos {coords})")
     classes = sorted(np.unique(y))
     if len(classes) < 2:
         print(f"\n### {exercise}: solo hay una clase, se omite")
@@ -189,7 +193,7 @@ def run_exercise(args, exercise):
     pred = np.empty(len(X), dtype=object)
     for k, (tr, te) in enumerate(splits, 1):
         model, ep = fit(X[tr], y_idx[tr], groups[tr], len(classes), n_feats, con_vectores, args.epochs,
-                        videos=videos[tr])
+                        videos=videos[tr], coords=coords)
         pred[te] = np.array(classes)[model.predict(X[te], verbose=0).argmax(1)]
         print(f"    fold {k}/{len(splits)}: {ep} épocas, acc={np.mean(pred[te] == y[te]):.3f}")
     pred = pred.astype(str)
@@ -211,13 +215,14 @@ def run_exercise(args, exercise):
     (out_res / f"{exercise}_{args.target}_{key}_reporte.txt").write_text(reporte, encoding="utf-8")
     update_table(out_res / f"resultados_{args.target}.csv", row)
 
-    model, ep = fit(X, y_idx, groups, len(classes), n_feats, con_vectores, args.epochs, videos=videos)
+    model, ep = fit(X, y_idx, groups, len(classes), n_feats, con_vectores, args.epochs, videos=videos,
+                    coords=coords)
     out_m = Path(args.out_models)
     out_m.mkdir(parents=True, exist_ok=True)
     base = out_m / f"{exercise}_{archivo}{'' if args.target == 'label' else '_errores'}"
     model.save(base.with_suffix(".keras"))
     meta = dict(exercise=exercise, target=args.target, classes=classes, model_name=nombre,
-                entrada=args.entrada, f1_macro=row["f1_macro"], window=WINDOW_FRAMES, fps=TARGET_FPS,
+                entrada=args.entrada, coords=coords, f1_macro=row["f1_macro"], window=WINDOW_FRAMES, fps=TARGET_FPS,
                 inputs=sequence_names(exercise)[:X.shape[2]])
     base.with_suffix(".json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"    guardado: {base.with_suffix('.keras')} ({ep} épocas)")

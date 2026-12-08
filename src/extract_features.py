@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from config import MIN_FRAMES, MIN_VISIBILITY, STRIDE_FRAMES, TARGET_FPS, WINDOW_FRAMES
-from features import EXERCISES, frame_features, frame_vector, pad_window
+from features import EXERCISES, frame_features, frame_vector, pad_window, puntos
 import pose_utils
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv"}
@@ -123,6 +123,7 @@ def video_sequence(path, extractor, exercise):
         if i % step == 0:
             lm = extractor.process(frame)
             if lm is not None:
+                lm = puntos(extractor, lm)
                 f, vis = frame_features(lm, exercise)
                 if vis >= MIN_VISIBILITY:
                     vec.append(frame_vector(lm, f, exercise))
@@ -141,7 +142,8 @@ def windows(seq):
 
 def save_sequences(path, seqs):
     """seqs: lista de (fila de muestras.csv, ventana (T, D)) → npz agrupado por ejercicio."""
-    data = {}
+    import config
+    data = {"coords": np.array(config.COORDS)}
     for ex in sorted({r["ejercicio"] for r, _ in seqs}):
         sel = [(r, w) for r, w in seqs if r["ejercicio"] == ex]
         data[f"{ex}_X"] = np.stack([pad_window(w, WINDOW_FRAMES) for _, w in sel])
@@ -185,8 +187,9 @@ def _work(job):
 
 
 def _ckpt_file(ckpt, job):
+    import config
     ex, _, _, vid = job
-    return Path(ckpt) / f"{ex}__{vid.parent.name}__{vid.stem}.pkl"
+    return Path(ckpt) / f"{config.COORDS}__{ex}__{vid.parent.name}__{vid.stem}.pkl"
 
 
 def _ckpt_save(ckpt, job, result):
@@ -209,7 +212,14 @@ def main():
     ap.add_argument("--checkpoint", default=None,
                     help="carpeta donde se guarda cada video ya procesado; si la corrida se corta, "
                          "al volver a correr con la misma carpeta continúa donde se quedó")
+    ap.add_argument("--coords", choices=["2d", "3d"], default=None,
+                    help="puntos de la imagen (2d, de lado; por defecto) o world de MediaPipe (3d)")
     args = ap.parse_args()
+    if args.coords:
+        import config
+        os.environ["EJ_COORDS"] = config.COORDS = args.coords   # también para los procesos en paralelo
+    import config
+    print(f"Puntos: {config.COORDS} | MediaPipe {config.POSE_MODEL}")
 
     jobs, avisos = find_videos(args.raw, args.exercise)
     for a in avisos:

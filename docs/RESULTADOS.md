@@ -25,7 +25,7 @@ entrenamiento y prueba): con 5 personas, se entrena con 4 y se prueba con la qui
 
 | MLP | Lagartija | Sentadilla | Plancha |
 |---|---|---|---|
-| Vectores de MediaPipe (ángulos + coordenadas 3D) | | | |
+| Vectores de MediaPipe (ángulos + posición 2D) | | | |
 | Solo ángulos (experimento) | | | |
 
 ## Qué error es
@@ -40,9 +40,9 @@ Al azar sería 0.25 / 0.25 / 0.33.
 
 - **Pesos por clase.** Sin compensar el desbalance, una MLP casi nunca predice "bien hecho" (en pruebas solo lo
   decía en el 6-9 % de las muestras, cuando en realidad son el 26-33 %).
-- **Coordenadas además de ángulos.** Con solo los ángulos la red tiene muy poca información; las coordenadas 3D le
-  dan la postura completa.
-- **Normalización por tamaño del cuerpo, aumento de datos (espejo, giro), L2, dropout y early stopping** para que
+- **Coordenadas además de ángulos.** Con solo los ángulos la red tiene muy poca información; las posiciones de las
+  articulaciones le dan la postura completa.
+- **Normalización por tamaño del cuerpo, aumento de datos (lado izquierdo↔derecho, ruido), L2, dropout y early stopping** para que
   no memorice personas.
 
 ## Limitaciones

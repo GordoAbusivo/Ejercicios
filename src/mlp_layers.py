@@ -66,9 +66,12 @@ class NormalizaCuerpo(keras.layers.Layer):
         return {**super().get_config(), "n_feats": self.n_feats, "orientar": self.orientar}
 
 
-def espejo(X, n_feats):
+def espejo(X, n_feats, negar_x=True):
     """Aumento de datos: voltea izquierda↔derecha (cambia de lado las articulaciones y su
-    visibilidad, y niega x). Los ángulos ya promedian ambos lados, así que no cambian."""
+    visibilidad y, en 3D, niega x). Los ángulos ya promedian ambos lados, así que no cambian.
+
+    En 2D los puntos ya vienen volteados para mirar a +x (puntos_lado): ahí solo se intercambian
+    izquierda y derecha (negar_x=False), que es como se ve alguien grabado desde el otro lado."""
     X = X.copy()
     nc = 3 * N_JOINTS
     con_vis = layout(X.shape[-1], n_feats)
@@ -76,7 +79,8 @@ def espejo(X, n_feats):
     c2 = c.copy()
     for a, b in PARES:
         c2[..., a, :], c2[..., b, :] = c[..., b, :], c[..., a, :]
-    c2[..., 0] *= -1
+    if negar_x:
+        c2[..., 0] *= -1
     X[..., n_feats:n_feats + nc] = c2.reshape(*X.shape[:-1], nc)
     if con_vis:
         v = X[..., n_feats + nc:].copy()

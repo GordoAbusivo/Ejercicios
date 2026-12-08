@@ -169,3 +169,11 @@ def test_con_dos_personas_el_modelo_final_aprende_de_las_dos():
         idx = np.flatnonzero(videos == v)
         assert np.isin(idx, tr).sum() == 16 and np.isin(idx, va).sum() == 3   # 15 % al final, 1 de separación
     assert not set(tr) & set(va)
+
+
+def test_espejo_2d_no_niega_x():
+    from mlp_layers import espejo
+    X = np.random.default_rng(0).normal(size=(2, 30, 3 + 36 + 12)).astype("float32")
+    e = espejo(X, 3, negar_x=False)
+    c, ce = X[..., 3:39].reshape(2, 30, 12, 3), e[..., 3:39].reshape(2, 30, 12, 3)
+    assert np.allclose(ce[..., 0, :], c[..., 1, :]) and np.allclose(ce[..., 1, :], c[..., 0, :])

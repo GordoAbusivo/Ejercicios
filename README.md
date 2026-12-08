@@ -20,16 +20,16 @@ hechas**. MediaPipe saca los vectores de la persona y una **red neuronal MLP** d
 cámara fija de lado → MediaPipe Pose heavy → vector de la persona en cada cuadro → ventana de 30 cuadros (2 s) → MLP → bien / mal hecho
 ```
 
-1. **MediaPipe Pose (modelo heavy)** detecta 33 puntos del cuerpo con coordenadas 3D en metros.
+1. **MediaPipe Pose (modelo heavy)** detecta 33 puntos del cuerpo en la imagen (2D, cámara de lado).
 2. **Vector de la persona** por cuadro (`src/features.py`):
    - unos pocos ángulos del ejercicio (codo, alineación hombro-cadera-tobillo, desviación de la cadera, rodilla…), y
-   - las coordenadas 3D de 12 articulaciones (hombros, codos, muñecas, caderas, rodillas, tobillos), y
+   - la posición (x, y) de 12 articulaciones (hombros, codos, muñecas, caderas, rodillas, tobillos), y
    - la visibilidad de cada una (MediaPipe la da baja cuando un punto está tapado y lo adivina).
 3. Se juntan **30 cuadros** (2 s a 15 fps) en una muestra.
 4. La **MLP** (`src/train_mlp.py`):
    `normalización del esqueleto → Flatten → Dense(256) → Dropout → Dense(128) → Dropout → Dense(64) → Softmax`.
-   La normalización centra el esqueleto en la cadera, lo gira a una orientación fija y lo escala por el torso, así
-   no depende del ángulo exacto de la cámara, la distancia ni la estatura. Lleva regularización L2, pesos por clase,
+   Los puntos se centran en la cadera, se escalan por el largo del torso y se voltean para que la persona mire
+   siempre a la derecha, así no depende de la distancia a la cámara, la estatura ni hacia qué lado te grabaste. Lleva regularización L2, pesos por clase,
    aumento de datos (espejo izquierda↔derecha y ruido) y early stopping.
 5. Una segunda MLP (opcional) dice **qué error** es (p. ej. cadera caída, poca profundidad).
 
@@ -47,7 +47,7 @@ cámara fija de lado → MediaPipe Pose heavy → vector de la persona en cada c
 │   ├── pose_utils.py        # MediaPipe Pose (API Tasks), modelo heavy por defecto
 │   ├── grabar.py            # grabar el dataset propio con la cámara (y contar muestras)
 │   ├── filtrar_vista.py     # quedarse solo con los videos de lado de un dataset externo (Mendeley)
-│   ├── features.py          # vector de la persona: ángulos + coordenadas 3D
+│   ├── features.py          # vector de la persona: ángulos + posición 2D de 12 articulaciones
 │   ├── extract_features.py  # videos → data/processed/secuencias.npz
 │   ├── mlp_layers.py        # normalización del esqueleto (posición, orientación, tamaño) y aumento de datos
 │   ├── train_mlp.py         # entrena y evalúa la MLP
@@ -123,10 +123,10 @@ Resultados: [`docs/RESULTADOS.md`](docs/RESULTADOS.md) · Tareas del equipo: [`d
 
 - **Cámara fija de lado.** De perfil se ve lo que decide si el ejercicio está bien: la línea hombro-cadera-tobillo
   (lagartija y plancha), la profundidad y la espalda (sentadilla). Se graba y se prueba con el mismo acomodo.
-- **Coordenadas 3D de MediaPipe** en vez de píxeles: si la cámara queda un poco girada o movida, los ángulos y la
-  postura casi no cambian.
-- **Normalización del esqueleto** dentro de la MLP: centrado en la cadera, girado a una orientación fija y dividido
-  entre el largo del torso, para que la red se fije en la postura y no en la estatura, la distancia ni el ángulo.
+- **Puntos 2D de la imagen** (vista de lado): es exactamente lo que se ve en el video. MediaPipe también estima
+  puntos 3D ("world"), pero la profundidad la adivina; se puede comparar con `--coords 3d`.
+- **Normalización del esqueleto**: centrado en la cadera, dividido entre el largo del torso y volteado para mirar
+  a la derecha, para que la red se fije en la postura y no en la estatura, la distancia ni el lado de la toma.
 - **Pesos por clase.** Hay 2-3 veces más muestras "mal hecho"; sin compensarlo la MLP casi nunca dice "bien hecho".
 - **Validación separando por persona**: las muestras de una persona nunca están a la vez en entrenamiento y prueba.
 

@@ -45,11 +45,12 @@ def _a_landmarks(arr):
 
 
 class FakeLandmarker:
-    """Devuelve siempre una plancha recta en 3D."""
+    """Devuelve siempre una plancha recta: en 3D (world) y su proyección de lado en la imagen."""
 
     def __init__(self):
-        world = _a_landmarks(_plancha())
-        img = [NS(x=0.5, y=0.5, z=0.0, visibility=0.9) for _ in range(33)]
+        p = _plancha()
+        world = _a_landmarks(p)
+        img = [NS(x=0.5 + 0.3 * a[0], y=0.5 + 0.3 * a[1], z=0.0, visibility=float(a[3])) for a in p]
         self.res = NS(pose_landmarks=[img], pose_world_landmarks=[world])
 
     def detect_for_video(self, image, ts):
@@ -84,7 +85,9 @@ def test_estructura_del_drive_y_carpetas_ignoradas(tmp_path, fake_env, monkeypat
     assert df.loc[df.label == 0, "tipo_error"].unique().tolist() == ["cadera_alta"]
     X = np.load(tmp_path / "secuencias.npz")["plancha_X"]
     assert X.shape[0] == len(df) and X.shape[2] == 3 + 36 + 12  # ángulos + 12 articulaciones x 3 + visibilidad
-    assert X[:, :, 0].min() > 179 and abs(X[:, :, 1]).max() < 1e-6   # plancha recta en 3D
+    assert X[:, :, 0].min() > 179 and abs(X[:, :, 1]).max() < 1e-6   # plancha recta
+    assert str(np.load(tmp_path / "secuencias.npz")["coords"]) == "2d"
+    assert abs(X[:, :, 3 + 2::3][:, :, :12]).max() == 0                # en 2D no hay z
 
 
 def test_filtro_por_ejercicio(tmp_path):

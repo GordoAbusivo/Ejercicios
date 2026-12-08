@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 from config import MIN_VISIBILITY, TARGET_FPS, WINDOW_FRAMES
-from features import EXERCISES, frame_features, frame_vector
+from features import EXERCISES, frame_features, frame_vector, puntos
 from pose_utils import PoseExtractor
 
 SUAVIZADO = 5   # promedia las últimas N predicciones para que no parpadee
@@ -33,7 +33,8 @@ def load_mlp(path):
     path = Path(path)
     meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     return {"model": keras.models.load_model(path), "classes": meta["classes"],
-            "n_inputs": len(meta["inputs"]), "model_name": meta.get("model_name", "MLP")}
+            "n_inputs": len(meta["inputs"]), "model_name": meta.get("model_name", "MLP"),
+            "coords": meta.get("coords", "3d")}
 
 
 def predict_proba(mlp, ventana):
@@ -70,6 +71,8 @@ class Demo:
             msg = "No se detecta a nadie"
             self._reset()
         else:
+            # los mismos puntos (2D o 3D) con los que se entrenó el modelo
+            lm = puntos(self.ext, lm, self.mlp["coords"] if self.mlp else None)
             f, vis = frame_features(lm, self.exercise)
             if vis >= MIN_VISIBILITY:
                 if self.i % self.step == 0:
