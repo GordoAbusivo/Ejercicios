@@ -52,6 +52,7 @@ cámara fija de lado → MediaPipe Pose heavy → vector de la persona en cada c
 │   ├── extract_features.py  # videos → data/processed/secuencias.npz
 │   ├── mlp_layers.py        # normalización del esqueleto (posición, orientación, tamaño) y aumento de datos
 │   ├── train_mlp.py         # entrena y evalúa la MLP
+│   ├── interfaz.py          # panel de la demo: repeticiones, tiempo de plancha, consejos
 │   ├── predict_realtime.py  # demo con la cámara o con un video
 │   └── colab_webcam.py      # demo con la cámara dentro de Google Colab
 ├── notebooks/entrenar_colab.ipynb   # todo el proceso en Google Colab con los videos del Drive
@@ -105,10 +106,17 @@ y un reporte con la matriz de confusión por ejercicio.
 **4. Cámara** (con el mismo acomodo que al grabar):
 
 ```bash
-python src/predict_realtime.py --exercise plancha                  # webcam
-python src/predict_realtime.py --exercise lagartija --save demo.mp4
+python src/predict_realtime.py                                   # cámara 0, empieza en lagartija
+python src/predict_realtime.py --exercise plancha --camara 1      # otra cámara
+python src/predict_realtime.py --save demo.mp4                    # además graba la demo
 python src/predict_realtime.py --exercise sentadilla --source video.mp4
 ```
+
+Teclas: `1` lagartija · `2` sentadilla · `3` plancha · `c` cambiar de cámara · `m` espejo · `r` reiniciar el
+contador · `q` salir. El panel muestra bien/mal hecho (con barra de probabilidad), el consejo para corregir
+("Sube la cadera", "Baja más"…) y las repeticiones buenas/totales; en plancha, el tiempo bien hecho. Las
+repeticiones se cuentan con el ángulo del codo o de la rodilla, y cada una cuenta como bien hecha si la MLP la
+calificó así mientras duró.
 
 **Todo en Google Colab:** [`notebooks/entrenar_colab.ipynb`](notebooks/entrenar_colab.ipynb) lee los videos del Drive,
 saca los vectores, entrena la MLP, guarda los modelos en el Drive y abre la cámara en el navegador.

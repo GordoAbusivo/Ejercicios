@@ -136,9 +136,6 @@ def webcam_demo(exercise, model=None, errores=None, segundos=120, ancho=640, esp
             now = time.time()
             fps = 1.0 / max(now - t_last, 1e-6)
             t_last = now
-            h = frame.shape[0]
-            cv2.putText(frame, f"{fps:4.1f} fps | {demo.model_name}", (10, h - 12),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
             if guardar:
                 if writer is None:
                     writer = cv2.VideoWriter(guardar, cv2.VideoWriter_fourcc(*"mp4v"), 8,

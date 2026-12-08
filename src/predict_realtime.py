@@ -1,12 +1,16 @@
 """Demo en vivo con la cámara (o sobre un video): MediaPipe heavy → vectores → MLP.
 
-  python src/predict_realtime.py --exercise plancha                    # webcam
+  python src/predict_realtime.py                                       # webcam (empieza en lagartija)
+  python src/predict_realtime.py --exercise plancha --camara 1         # otra cámara
   python src/predict_realtime.py --exercise sentadilla --source video.mp4
   python src/predict_realtime.py --exercise lagartija --save demo.mp4  # además graba la demo
   python src/predict_realtime.py --exercise plancha --source clip.mp4 --save out.mp4 --no-window  # Colab
 
 Usa models/<ejercicio>_mlp.keras (bien / mal hecho) y, si existe, models/<ejercicio>_mlp_errores.keras
-(qué error es). Los dos los crea train_mlp.py. Salir: tecla q.
+(qué error es). Los dos los crea train_mlp.py.
+
+Teclas en la ventana:  1 lagartija · 2 sentadilla · 3 plancha · c cambiar de cámara · m espejo ·
+r reiniciar el contador · q salir.
 Para la cámara dentro de Google Colab ver colab_webcam.py.
 """
 import argparse
@@ -20,6 +24,7 @@ import numpy as np
 
 from config import MIN_VISIBILITY, TARGET_FPS, WINDOW_FRAMES
 from features import EXERCISES, frame_features, frame_vector, puntos
+from interfaz import BLANCO, NARANJA, NOMBRES, ROJO, VERDE, Repeticiones, ayuda, barra, panel, texto_error
 from pose_utils import PoseExtractor
 
 SUAVIZADO = 5   # promedia las últimas N predicciones para que no parpadee
@@ -67,13 +72,20 @@ class Demo:
     da, se usa el reloj. `step` ya no se usa (se deja por compatibilidad)."""
 
     def __init__(self, exercise, model=None, errores=None, step=1):
-        self.exercise = exercise
-        self.mlp = load_mlp(model or f"models/{exercise}_mlp.keras")
-        self.errores = load_mlp(errores or f"models/{exercise}_mlp_errores.keras")
         self.ext = PoseExtractor()
         self.hist = deque()                 # (t, vector) de los cuadros con el cuerpo completo
         self.probs, self.err_txt, self.i = deque(maxlen=SUAVIZADO), None, 0
         self.t_prev, self.dts = None, deque(maxlen=15)
+        self.ayuda = ""                     # texto de teclas abajo (lo pone main)
+        self.cambiar_ejercicio(exercise, model, errores)
+
+    def cambiar_ejercicio(self, exercise, model=None, errores=None):
+        """Carga las MLP de otro ejercicio y reinicia ventana y contador."""
+        self.exercise = exercise
+        self.mlp = load_mlp(model or f"models/{exercise}_mlp.keras")
+        self.errores = load_mlp(errores or f"models/{exercise}_mlp_errores.keras")
+        self.reps = Repeticiones(exercise)
+        self._reset()
 
     @property
     def model_name(self):
@@ -102,6 +114,7 @@ class Demo:
             lm = puntos(self.ext, lm, self.mlp["coords"] if self.mlp else None)
             f, vis = frame_features(lm, self.exercise)
             if vis >= MIN_VISIBILITY:
+                nuevo = None
                 if self.hist and t - self.hist[-1][0] > MAX_HUECO_S:
                     self._reset()
                 self.hist.append((t, frame_vector(lm, f, self.exercise)))
@@ -113,58 +126,98 @@ class Demo:
                     if self.mlp:
                         cls, pr = predict_proba(self.mlp, ventana)
                         self.probs.append(float(pr[cls.index("correcta")]))
+                        nuevo = float(np.mean(self.probs))
                     if self.errores:
                         cls, pr = predict_proba(self.errores, ventana)
                         self.err_txt = str(cls[int(np.argmax(pr))])
+                self.reps.update(t, f, nuevo, self.err_txt if (nuevo is not None and nuevo < 0.5) else None)
             else:
                 msg = "Muestra el cuerpo completo"
                 self._reset()
             self.ext.draw(frame)
         self.i += 1
 
-        y = 30
+        lineas = [(NOMBRES.get(self.exercise, self.exercise).upper(), BLANCO, 0.75)]
+        p = None
         if self.probs:
             p = float(np.mean(self.probs))
             ok_form = p >= 0.5
-            color = (0, 200, 0) if ok_form else (0, 0, 255)
-            cv2.putText(frame, f"{'BIEN HECHO' if ok_form else 'MAL HECHO'} ({p:.0%})", (10, y),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
-            y += 35
-            if not ok_form and self.err_txt and self.err_txt != "correcta":
-                cv2.putText(frame, self.err_txt.replace("_", " "), (10, y),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-                y += 30
-        elif self.mlp and msg is None:
+            lineas.append((f"{'BIEN HECHO' if ok_form else 'MAL HECHO'}  {p:.0%}", VERDE if ok_form else ROJO, 1.0))
+            if not ok_form:
+                consejo = texto_error(self.exercise, self.err_txt)
+                if consejo:
+                    lineas.append((consejo, ROJO, 0.7))
+        elif not self.mlp:
+            lineas.append(("Sin modelo: copia la carpeta models/ del Drive", NARANJA, 0.65))
+        elif msg is None:
             junto = (t - self.hist[0][0]) if self.hist else 0.0
-            cv2.putText(frame, f"Analizando... {junto:.1f}/{VENTANA_S:.0f} s", (10, y),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-            y += 30
-        if len(self.dts) >= 5 and self.fps < FPS_MINIMO:
-            cv2.putText(frame, f"Camara lenta ({self.fps:.1f} fps): resultado poco confiable", (10, y),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 165, 255), 2)
-            y += 28
+            lineas.append((f"Analizando... {junto:.1f}/{VENTANA_S:.0f} s", BLANCO, 0.7))
         if msg:
-            cv2.putText(frame, msg, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
+            lineas.append((msg, NARANJA, 0.7))
+        lineas += [(txt, color, 0.65) for txt, color in self.reps.lineas()]
+        if len(self.dts) >= 5 and self.fps < FPS_MINIMO:
+            lineas.append((f"Camara lenta ({self.fps:.1f} fps): resultado poco confiable", NARANJA, 0.55))
+        panel(frame, lineas)
+        if p is not None:
+            barra(frame, p, frame.shape[1] - 240, 14)       # barra bien (verde) / mal (rojo), arriba a la derecha
+        txt = f"{self.fps:4.1f} fps"
+        ayuda(frame, f"{txt} | {self.ayuda}" if self.ayuda else txt)
         return frame
 
     def close(self):
         self.ext.close()
 
 
+def abrir_camara(i):
+    cap = cv2.VideoCapture(i, cv2.CAP_DSHOW) if hasattr(cv2, "CAP_DSHOW") and __import__("os").name == "nt" \
+        else cv2.VideoCapture(i)
+    if not cap.isOpened() or not cap.read()[0]:
+        cap.release()
+        return None
+    return cap
+
+
+def siguiente_camara(actual, maximo=6):
+    """Busca la siguiente cámara que funcione después de `actual` (da la vuelta)."""
+    for k in range(1, maximo + 1):
+        i = (actual + k) % maximo
+        cap = abrir_camara(i)
+        if cap is not None:
+            return i, cap
+    return None, None
+
+
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--exercise", required=True, choices=EXERCISES)
-    ap.add_argument("--source", default="0", help="0 = webcam, o ruta de un video")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--exercise", default="lagartija", choices=EXERCISES)
+    ap.add_argument("--camara", type=int, default=0, help="número de cámara (0, 1, 2...)")
+    ap.add_argument("--source", default=None, help="ruta de un video en lugar de la cámara")
     ap.add_argument("--model", default=None, help="por defecto models/<ejercicio>_mlp.keras")
     ap.add_argument("--errores", default=None, help="por defecto models/<ejercicio>_mlp_errores.keras")
     ap.add_argument("--save", default=None, help="guardar el video de la demo (mp4)")
     ap.add_argument("--no-window", action="store_true", help="no abrir ventana (Colab / servidor)")
+    ap.add_argument("--sin-espejo", action="store_true", help="no voltear la imagen de la cámara")
     args = ap.parse_args()
 
-    cap = cv2.VideoCapture(int(args.source) if args.source.isdigit() else args.source)
+    if args.source and args.source.isdigit():          # compatibilidad: --source 1 = cámara 1
+        args.camara, args.source = int(args.source), None
+    es_archivo = args.source is not None
+    if es_archivo:
+        cap = cv2.VideoCapture(args.source)
+    else:
+        cap = abrir_camara(args.camara)
+        if cap is None:
+            i, cap = siguiente_camara(args.camara)
+            if cap is None:
+                raise SystemExit("No se pudo abrir ninguna cámara (¿la usa otra app?, ¿tiene tapa?).")
+            print(f"La cámara {args.camara} no abrió; uso la {i}.")
+            args.camara = i
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    es_archivo = not args.source.isdigit()
     demo = Demo(args.exercise, args.model, args.errores)
+    espejo = not es_archivo and not args.sin_espejo
+    if not args.no_window and not es_archivo:
+        demo.ayuda = "1 lagartija  2 sentadilla  3 plancha  c camara  m espejo  r reiniciar  q salir"
+        cv2.namedWindow("Deteccion de ejercicios (MLP)", cv2.WINDOW_NORMAL)
     print("Modelo:", demo.model_name)
     writer, n = None, 0
 
@@ -172,6 +225,8 @@ def main():
         ok, frame = cap.read()
         if not ok:
             break
+        if espejo:
+            frame = cv2.flip(frame, 1)
         # video: el tiempo sale del número de cuadro; cámara: del reloj
         frame = demo.process(frame, n / fps if es_archivo else None)
         n += 1
@@ -182,8 +237,27 @@ def main():
             writer.write(frame)
         if not args.no_window:
             cv2.imshow("Deteccion de ejercicios (MLP)", frame)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+            k = cv2.waitKey(1) & 0xFF
+            if k == ord("q") or k == 27:
                 break
+            elif k in (ord("1"), ord("2"), ord("3")):
+                ej = {ord("1"): "lagartija", ord("2"): "sentadilla", ord("3"): "plancha"}[k]
+                demo.cambiar_ejercicio(ej)
+                print("Ejercicio:", ej, "| modelo:", demo.model_name)
+            elif k == ord("r"):
+                demo.reps.reset()
+            elif k == ord("m"):
+                espejo = not espejo
+            elif k == ord("c") and not es_archivo:
+                i, nueva = siguiente_camara(args.camara)
+                if nueva is not None and i != args.camara:
+                    cap.release()
+                    cap, args.camara = nueva, i
+                    demo._reset()
+                    print("Cámara", i)
+                elif nueva is not None:
+                    nueva.release()
+                    print("No hay otra cámara disponible")
 
     cap.release()
     if writer:

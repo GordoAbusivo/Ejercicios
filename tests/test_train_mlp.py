@@ -214,3 +214,19 @@ def test_demo_lenta_avisa_y_usa_2_segundos(tmp_path, monkeypatch):
     for k in range(5, 10):
         demo.process(fr.copy(), k * 0.5)
     assert demo.fps < pr.FPS_MINIMO
+
+
+def test_demo_cambia_de_ejercicio(tmp_path, monkeypatch):
+    import predict_realtime as pr
+    import pose_utils
+    from test_extract_features import FakeLandmarker
+    monkeypatch.setattr(pose_utils, "ensure_model", lambda c=1: Path("falso.task"))
+    monkeypatch.setattr(pose_utils, "_create_landmarker", lambda p: FakeLandmarker())
+    monkeypatch.setattr(pr, "PoseExtractor", pose_utils.PoseExtractor)
+    demo = pr.Demo("plancha", model="no_existe.keras", errores="no_existe.keras")
+    fr = np.zeros((240, 320, 3), np.uint8)
+    demo.process(fr, 0.0)
+    demo.cambiar_ejercicio("sentadilla")
+    assert demo.exercise == "sentadilla" and demo.reps.exercise == "sentadilla" and not demo.hist
+    out = demo.process(fr.copy(), 0.1)
+    assert out.shape == fr.shape
