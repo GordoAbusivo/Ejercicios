@@ -230,3 +230,16 @@ def test_demo_cambia_de_ejercicio(tmp_path, monkeypatch):
     assert demo.exercise == "sentadilla" and demo.reps.exercise == "sentadilla" and not demo.hist
     out = demo.process(fr.copy(), 0.1)
     assert out.shape == fr.shape
+
+
+def test_elige_el_mejor_modelo(tmp_path):
+    from predict_realtime import mejor_modelo
+    m = tmp_path / "models"
+    m.mkdir()
+    for nombre, f1 in (("plancha_mlp", 0.73), ("plancha_mlp_angulos", 0.89),
+                       ("plancha_mlp_errores", 0.95), ("plancha_mlp_angulos_errores", 0.90)):
+        (m / f"{nombre}.keras").write_text("x")
+        (m / f"{nombre}.json").write_text(json.dumps({"f1_macro": f1}))
+    assert mejor_modelo("plancha", carpeta=m).endswith("plancha_mlp_angulos.keras")
+    assert mejor_modelo("plancha", errores=True, carpeta=m).endswith("plancha_mlp_errores.keras")
+    assert mejor_modelo("sentadilla", carpeta=m).endswith("sentadilla_mlp.keras")      # no hay: el de siempre

@@ -64,6 +64,20 @@ def ventana_por_tiempo(tiempos, vectores, t_fin):
     return np.stack([np.interp(objetivo, tiempos, V[:, j]) for j in range(V.shape[1])], axis=1).astype("float32")
 
 
+def mejor_modelo(exercise, errores=False, carpeta="models"):
+    """De los modelos entrenados de un ejercicio (vectores completos o solo ángulos), el de mayor F1 en la
+    validación por persona (guardado en su .json). Si solo hay uno, ese."""
+    suf = "_errores" if errores else ""
+    candidatos = [Path(carpeta) / f"{exercise}_mlp{suf}.keras", Path(carpeta) / f"{exercise}_mlp_angulos{suf}.keras"]
+    mejor, f1_mejor = None, -1.0
+    for c in candidatos:
+        if c.exists() and c.with_suffix(".json").exists():
+            f1 = json.loads(c.with_suffix(".json").read_text(encoding="utf-8")).get("f1_macro", 0.0)
+            if f1 > f1_mejor:
+                mejor, f1_mejor = c, f1
+    return str(mejor) if mejor else str(candidatos[0])
+
+
 class Demo:
     """Procesa cuadro por cuadro: MediaPipe → vector de la persona → MLP → dibuja el resultado.
 
@@ -82,14 +96,20 @@ class Demo:
     def cambiar_ejercicio(self, exercise, model=None, errores=None):
         """Carga las MLP de otro ejercicio y reinicia ventana y contador."""
         self.exercise = exercise
-        self.mlp = load_mlp(model or f"models/{exercise}_mlp.keras")
-        self.errores = load_mlp(errores or f"models/{exercise}_mlp_errores.keras")
+        # si no se pide uno en particular, el que mejor salió en la validación por persona
+        self.mlp = load_mlp(model or mejor_modelo(exercise))
+        self.errores = load_mlp(errores or mejor_modelo(exercise, errores=True))
         self.reps = Repeticiones(exercise)
         self._reset()
 
     @property
     def model_name(self):
-        return self.mlp["model_name"] if self.mlp else "ninguno (falta models/<ejercicio>_mlp.keras)"
+        if not self.mlp:
+            return "ninguno (falta models/<ejercicio>_mlp.keras)"
+        txt = self.mlp["model_name"]
+        if self.errores:
+            txt += f" | errores: {self.errores['model_name']}"
+        return txt
 
     def _reset(self):
         self.hist.clear(); self.probs.clear(); self.err_txt = None
